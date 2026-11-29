@@ -93,6 +93,12 @@ test("stop asks for confirmation while busy", async () => {
   assert.equal(service.state, "stopped");
 });
 
+test("a missing working folder gives a clear error", async () => {
+  const sup = makeSup([svc(47107, { cwd: join(tmp, "nope") })]);
+  sups.push(sup);
+  await assert.rejects(sup.get("fake-47107")!.start(), /folder not found/);
+});
+
 test("restarts a crashed autostart service", async () => {
   const s = svc(47103, { autostart: true });
   const sup = makeSup([s]);

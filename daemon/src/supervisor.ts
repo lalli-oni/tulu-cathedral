@@ -1,4 +1,5 @@
 import type { ChildProcess } from "node:child_process";
+import { existsSync } from "node:fs";
 import { createInterface } from "node:readline";
 import type { ActionDef, Call, Config, ServiceDef } from "./config.ts";
 import { checkHealth, getPath, httpCall, readStatus, runCall, type HealthResult } from "./checks.ts";
@@ -111,6 +112,8 @@ export class Service {
     this.state = "starting";
     this.lastError = undefined;
     try {
+      // Node reports a missing cwd as "spawn <runner> ENOENT", which points at the wrong thing.
+      if (this.def.cwd && !existsSync(this.def.cwd)) throw new Error(`folder not found: ${this.def.cwd}`);
       if ("run" in this.def.start) this.spawn(this.def.start.run);
       else {
         this.log.write(`start: ${this.def.start.exec}`);
