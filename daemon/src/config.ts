@@ -87,10 +87,29 @@ export interface ServiceDef {
   no_log?: boolean;
 }
 
+/** One group = one widget. */
+export interface GroupDef {
+  id: string;
+  name: string;
+  widget?: WidgetDef;
+}
+
+/** How a group's widget looks. Everything is optional; services show in config order. */
+export interface WidgetDef {
+  /** "serviceId.statusKey": a status shown big at the top, e.g. the current imagegen run. */
+  headline?: string;
+  /** A fixed line under the title, e.g. "On hold". */
+  note?: string;
+  /** A service whose captured secrets get copy buttons. */
+  secrets?: string;
+  /** A service whose open_url is the widget's "Open" link. */
+  open?: string;
+}
+
 export interface Config {
   daemon: { port: number; log_dir: string; poll_seconds?: number };
   runners: Record<string, Runner>;
-  groups: { id: string; name: string }[];
+  groups: GroupDef[];
   services: ServiceDef[];
 }
 
@@ -123,6 +142,14 @@ export function validate(raw: unknown): Config {
     for (const r of runners) if (r && !c.runners[r]) errors.push(`${s.id}: unknown runner ${r}`);
     for (const k of calls) {
       if (!k || (!("exec" in k) && !("http" in k))) errors.push(`${s.id}: every action call needs exec or http`);
+    }
+  }
+  for (const g of c.groups) {
+    const w = g.widget;
+    if (!w) continue;
+    const head = w.headline?.split(".")[0];
+    for (const [k, id] of [["headline", head], ["secrets", w.secrets], ["open", w.open]] as const) {
+      if (id && !c.services.some((s) => s.id === id && s.group === g.id)) errors.push(`group ${g.id}: widget.${k} names ${id}, not a service in this group`);
     }
   }
   for (const s of c.services) {

@@ -16,13 +16,19 @@ runners:
   powershell:
     exec: ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command"]
 
+# One group = one widget. `widget` is optional: headline is "service.status" shown big at the top,
+# secrets is a service whose captured secrets get copy buttons, open is the service behind "Open ...".
+# Services show in the order they're listed below; medium widgets fit 3, large 6.
 groups:
   - id: imagegen
     name: imagegen
+    widget: { headline: comfyui.queue, secrets: imagegen-tunnel, open: imagegen-viewer }
   - id: theater
     name: Tulu's Theater
+    widget: { note: "On hold until Theater's pending PRs merge", open: tulus-theater }
   - id: familiar
     name: The Household Familiar
+    widget: { headline: household-familiar.low, open: household-familiar }
 
 services:
 
@@ -162,7 +168,7 @@ services:
       - key: low
         label: Running low
         http: http://127.0.0.1:3001/api/reminders
-        format: "{|len}"
+        format: "{|len} items"
       - key: quests
         label: Active quests
         http: http://127.0.0.1:3001/api/quests

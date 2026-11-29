@@ -1,0 +1,46 @@
+# Builds and installs the tulu widgets (the Windows 11 widget provider in widgets\TuluWidgets).
+# Run in a normal PowerShell as lalli:
+#   powershell -ExecutionPolicy Bypass -File scripts\install-widgets.ps1              # build here, then install
+#   powershell -ExecutionPolicy Bypass -File scripts\install-widgets.ps1 -Msix x.msix # install a CI-built package
+# Then press Win+W, "+" (Add widgets), and pick the tulu widgets.
+param([string]$Msix)
+$ErrorActionPreference = "Stop"
+$repo = Split-Path -Parent $PSScriptRoot
+$proj = "$repo\widgets\TuluWidgets\TuluWidgets.csproj"
+$runtime = "Microsoft.WindowsAppRuntime.1.8"
+
+# 1. The Windows App SDK runtime the provider runs on.
+if (-not (Get-AppxPackage -Name "$runtime*" | Where-Object { $_.Architecture -eq "X64" })) {
+  Write-Host "Installing the Windows App SDK 1.8 runtime..."
+  winget install --id $runtime -e --accept-source-agreements --accept-package-agreements
+}
+
+# 2. Build, unless a package was given.
+if (-not $Msix) {
+  $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+  $msbuild = if (Test-Path $vswhere) { & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -find "MSBuild\**\Bin\MSBuild.exe" | Select-Object -First 1 }
+  if (-not $msbuild) {
+    throw "MSBuild not found. Install Visual Studio 2022 (or its Build Tools) with the '.NET desktop development' workload and the .NET 10 SDK, or download the .msix from the GitHub Actions run and pass -Msix."
+  }
+  Remove-Item "$repo\widgets\TuluWidgets\AppPackages" -Recurse -Force -ErrorAction SilentlyContinue
+  & $msbuild $proj /restore /m /v:minimal /p:Configuration=Release /p:Platform=x64 /p:GenerateAppxPackageOnBuild=true
+  if ($LASTEXITCODE -ne 0) { throw "Build failed." }
+  $Msix = (Get-ChildItem "$repo\widgets\TuluWidgets\AppPackages" -Recurse -Filter *.msix | Select-Object -First 1).FullName
+  if (-not $Msix) { throw "Build finished but no .msix was found under widgets\TuluWidgets\AppPackages." }
+}
+
+# 3. Replace the installed package. Pinned tulu widgets have to be re-added after this.
+$old = Get-AppxPackage -Name "tulu.Widgets"
+if ($old) {
+  Write-Host "Removing the installed tulu widgets $($old.Version)..."
+  Remove-AppxPackage $old.PackageFullName
+}
+Write-Host "Installing $Msix ..."
+try {
+  Add-AppxPackage -Path $Msix -AllowUnsigned
+} catch {
+  Write-Host "Install failed. If it mentions signing or 'unsigned', turn on Developer Mode (Settings > System > For developers) and run this again." -ForegroundColor Yellow
+  throw
+}
+Write-Host "Installed. Press Win+W, then '+' (Add widgets), and pick imagegen, The Household Familiar or Tulu's Theater."
+Write-Host "Provider log: $env:LOCALAPPDATA\tulu-daemon\logs\widgets.log"

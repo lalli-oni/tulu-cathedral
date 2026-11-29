@@ -1,0 +1,224 @@
+using System.Collections.Concurrent;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.Windows.Widgets;
+using Microsoft.Windows.Widgets.Providers;
+
+namespace TuluWidgets;
+
+/// <summary>
+/// The Widgets board calls into this. Each widget is one group from config/services.yaml
+/// (the widget definition id in Package.appxmanifest is the group id).
+///
+/// It's deliberately thin: the daemon serves the card template (GET /api/widgets/template)
+/// and each card's data (GET /api/widgets/:group), and buttons become daemon API calls.
+/// What this class keeps is per-widget UI state: a pending "stop anyway?" and a short note.
+/// </summary>
+[ComVisible(true)]
+[ComDefaultInterface(typeof(IWidgetProvider))]
+[Guid("715fc333-1a5e-428d-9b2b-71103a730495")] // = the CLSID in Package.appxmanifest
+public sealed class WidgetProvider : IWidgetProvider, IWidgetProviderErrors
+{
+    public static readonly ManualResetEvent EmptyWidgetListEvent = new(false);
+
+    /// <summary>Names to show when the daemon is down and can't tell us.</summary>
+    private static readonly Dictionary<string, string> FallbackTitles = new()
+    {
+        ["imagegen"] = "imagegen",
+        ["familiar"] = "The Household Familiar",
+        ["theater"] = "Tulu's Theater",
+    };
+
+    private static readonly TimeSpan PollEvery = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan NoteFor = TimeSpan.FromSeconds(20);
+
+    private sealed class State(string id, string group)
+    {
+        public readonly string Id = id;
+        public readonly string Group = group;
+        public WidgetSize Size = WidgetSize.Medium;
+        public bool Active;
+        public string? Confirm; // "serviceId:op" waiting for "do it anyway"
+        public string? Note;
+        public string? NoteColor;
+        public DateTime NoteUntil;
+        public string? SentTemplate;
+        public readonly SemaphoreSlim Gate = new(1, 1);
+    }
+
+    private readonly ConcurrentDictionary<string, State> widgets = new();
+    private readonly Daemon daemon = new();
+    private readonly Timer timer;
+    private readonly string fallbackTemplate;
+
+    public WidgetProvider()
+    {
+        fallbackTemplate = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Templates", "group.json"));
+
+        // Widgets that were already pinned before this process started.
+        foreach (var info in WidgetManager.GetDefault().GetWidgetInfos())
+        {
+            var ctx = info.WidgetContext;
+            widgets[ctx.Id] = new State(ctx.Id, ctx.DefinitionId) { Size = ctx.Size, Active = ctx.IsActive };
+        }
+        Log.Write($"provider up, {widgets.Count} existing widget(s)");
+
+        timer = new Timer(_ => RefreshActive(), null, TimeSpan.FromSeconds(1), PollEvery);
+    }
+
+    // ---------------------------------------------------------------- IWidgetProvider
+
+    public void CreateWidget(WidgetContext ctx)
+    {
+        var s = new State(ctx.Id, ctx.DefinitionId) { Size = ctx.Size, Active = true };
+        widgets[ctx.Id] = s;
+        EmptyWidgetListEvent.Reset();
+        Log.Write($"create {ctx.DefinitionId} ({ctx.Size})");
+        _ = Refresh(s);
+    }
+
+    public void DeleteWidget(string widgetId, string customState)
+    {
+        widgets.TryRemove(widgetId, out _);
+        Log.Write($"delete {widgetId}");
+        if (widgets.IsEmpty) EmptyWidgetListEvent.Set();
+    }
+
+    public void Activate(WidgetContext ctx)
+    {
+        var s = Get(ctx);
+        s.Active = true;
+        s.Size = ctx.Size;
+        _ = Refresh(s);
+    }
+
+    public void Deactivate(string widgetId)
+    {
+        if (widgets.TryGetValue(widgetId, out var s)) s.Active = false;
+    }
+
+    public void OnWidgetContextChanged(WidgetContextChangedArgs args)
+    {
+        var s = Get(args.WidgetContext);
+        s.Size = args.WidgetContext.Size;
+        _ = Refresh(s);
+    }
+
+    public void OnActionInvoked(WidgetActionInvokedArgs args)
+    {
+        var s = Get(args.WidgetContext);
+        _ = HandleAction(s, args.Verb, args.Data);
+    }
+
+    // The board reports template or data problems here: the first place to look when a card is blank.
+    public void OnErrorInfoReported(WidgetErrorInfoReportedArgs args) =>
+        Log.Write($"board error for {args.WidgetContext?.DefinitionId}: {args.ErrorJson}");
+
+    // ---------------------------------------------------------------- actions
+
+    private async Task HandleAction(State s, string verb, string data)
+    {
+        try
+        {
+            var d = string.IsNullOrEmpty(data) ? new JsonObject() : JsonNode.Parse(data) as JsonObject ?? new JsonObject();
+            var id = d["id"]?.GetValue<string>();
+
+            switch (verb)
+            {
+                case "svc" when id != null:
+                {
+                    var op = d["op"]?.GetValue<string>() ?? "";
+                    var force = d["force"]?.GetValue<bool>() ?? false;
+                    s.Confirm = null;
+                    // start can block for a minute or two; show the "Starting…" state meanwhile.
+                    var call = daemon.Control(id, op, force);
+                    await Task.Delay(300);
+                    await Refresh(s);
+                    var r = await call;
+                    if (r.NeedsConfirm) s.Confirm = $"{id}:{op}";
+                    else if (r.Error != null) SetNote(s, $"Couldn't {op}: {r.Error}", "attention");
+                    Log.Write($"{op} {id}{(force ? " (force)" : "")}: {(int)r.Status} {r.Error}");
+                    break;
+                }
+                case "dismiss":
+                    s.Confirm = null;
+                    break;
+                case "copy" when id != null:
+                {
+                    var key = d["key"]?.GetValue<string>() ?? "";
+                    var (label, value) = await daemon.GetSecret(id, key);
+                    if (value == null) SetNote(s, "Nothing to copy yet. Is the tunnel up?", "warning");
+                    else if (await Clipboard.SetText(value)) SetNote(s, $"Copied {label?.ToLowerInvariant() ?? key}", "good");
+                    else SetNote(s, "Couldn't reach the clipboard", "attention");
+                    break;
+                }
+                default:
+                    Log.Write($"unknown action {verb} {data}");
+                    break;
+            }
+        }
+        catch (Exception e)
+        {
+            Log.Write($"action {verb} failed: {e}");
+            SetNote(s, "Something went wrong; see widgets.log", "attention");
+        }
+        await Refresh(s);
+    }
+
+    private static void SetNote(State s, string text, string color)
+    {
+        s.Note = text;
+        s.NoteColor = color;
+        s.NoteUntil = DateTime.UtcNow + NoteFor;
+    }
+
+    // ---------------------------------------------------------------- updates
+
+    private void RefreshActive()
+    {
+        foreach (var s in widgets.Values)
+            if (s.Active) _ = Refresh(s, skipIfBusy: true);
+    }
+
+    /// <param name="skipIfBusy">The timer skips a tick when a refresh is already running; everything else waits its turn.</param>
+    private async Task Refresh(State s, bool skipIfBusy = false)
+    {
+        if (skipIfBusy) { if (!await s.Gate.WaitAsync(0)) return; }
+        else await s.Gate.WaitAsync();
+        try
+        {
+            if (s.Note != null && DateTime.UtcNow > s.NoteUntil) s.Note = s.NoteColor = null;
+            var size = s.Size switch { WidgetSize.Small => "small", WidgetSize.Large => "large", _ => "medium" };
+
+            var template = await daemon.GetTemplate() ?? fallbackTemplate;
+            var data = await daemon.GetView(s.Group, size, s.Confirm, s.Note, s.NoteColor) ?? DaemonDown(s, size);
+
+            var update = new WidgetUpdateRequestOptions(s.Id) { Data = data, CustomState = s.Group };
+            // Resending an unchanged template makes the card flicker.
+            if (template != s.SentTemplate) update.Template = template;
+            WidgetManager.GetDefault().UpdateWidget(update);
+            s.SentTemplate = template;
+        }
+        catch (Exception e)
+        {
+            Log.Write($"refresh {s.Group} failed: {e.Message}");
+        }
+        finally
+        {
+            s.Gate.Release();
+        }
+    }
+
+    private static string DaemonDown(State s, string size) => JsonSerializer.Serialize(new
+    {
+        daemonUp = false,
+        size,
+        isSmall = size == "small",
+        title = FallbackTitles.GetValueOrDefault(s.Group, s.Group),
+        updated = DateTime.Now.ToString("HH:mm"),
+    });
+
+    private State Get(WidgetContext ctx) =>
+        widgets.GetOrAdd(ctx.Id, _ => new State(ctx.Id, ctx.DefinitionId) { Size = ctx.Size });
+}
