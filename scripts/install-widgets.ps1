@@ -49,6 +49,10 @@ Copy-Item $Msix $zip -Force
 Expand-Archive $zip $dir -Force
 Remove-Item $zip
 Remove-Item -LiteralPath "$dir\AppxSignature.p7s", "$dir\AppxBlockMap.xml", "$dir\[Content_Types].xml" -Force -ErrorAction SilentlyContinue
+# A registered (unpacked) package must not use the "unsigned" OID publisher that the .msix has.
+$manifest = "$dir\AppxManifest.xml"
+(Get-Content -LiteralPath $manifest -Raw) -replace 'Publisher="CN=tulu, OID\.[^"]*"', 'Publisher="CN=tulu"' |
+  Set-Content -LiteralPath $manifest -Encoding UTF8
 Write-Host "Registering $dir ..."
 try {
   Add-AppxPackage -Register "$dir\AppxManifest.xml"
