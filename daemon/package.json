@@ -1,0 +1,21 @@
+{
+  "name": "tulu-daemon",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Always-on service manager for tulu: start, stop and status for tulu's apps over a localhost API.",
+  "type": "module",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "start": "node src/main.ts --config ../config/services.yaml",
+    "cli": "node src/cli.ts",
+    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "yaml": "2.8.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.1",
+    "typescript": "5.9.3"
+  }
+}

@@ -1,0 +1,186 @@
+# tulu daemon: what it manages.
+# Format reference: daemon/README.md. Changes take effect when the daemon restarts.
+# Everything runs as the Windows user `lalli`.
+
+daemon:
+  port: 7341
+  log_dir: '%LOCALAPPDATA%\tulu-daemon\logs'
+  poll_seconds: 10
+
+runners:
+  # imagegen lives in WSL. `gen` is defined here so it works in a non-interactive shell.
+  # VERIFY on tulu: that `gen` is `python imagegen.py`.
+  wsl:
+    exec: ["wsl.exe", "-d", "Ubuntu-24.04", "-u", "tulu", "--cd", "~/imagegen", "-e", "bash", "-lc"]
+    prefix: 'gen() { ~/venvs/imagegen/bin/python ~/imagegen/imagegen.py "$@"; }; '
+  powershell:
+    exec: ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command"]
+
+groups:
+  - id: imagegen
+    name: imagegen
+  - id: theater
+    name: Tulu's Theater
+  - id: familiar
+    name: The Household Familiar
+
+services:
+
+  # ---------------------------------------------------------------- imagegen
+  - id: comfyui
+    group: imagegen
+    name: ComfyUI
+    description: The GPU engine that renders every image.
+    runner: wsl
+    # Needs /etc/sudoers.d/tulu-daemon (see README). `-n` fails instead of hanging on a password prompt.
+    start: { exec: "sudo -n systemctl start comfyui" }
+    stop: { exec: "sudo -n systemctl stop comfyui" }
+    autostart: false              # holds VRAM; start it from the panel
+    ports: [8188]
+    start_timeout_s: 120          # can take ~90 s
+    health: { http: "http://127.0.0.1:8188/system_stats", timeout_ms: 5000 }
+    busy_on_timeout: true         # model swaps make polls time out: busy, not down
+    busy: { http: "http://127.0.0.1:8188/queue", path: queue_running }
+    statuses:
+      - key: queue
+        label: Current run
+        http: http://127.0.0.1:8188/queue
+        format: "{queue_running|len} running, {queue_pending|len} waiting"
+      - key: vram
+        label: VRAM free
+        http: http://127.0.0.1:8188/system_stats
+        format: "{devices.0.vram_free|gib} of {devices.0.vram_total|gib} GiB"
+      - key: ram
+        label: RAM free
+        http: http://127.0.0.1:8188/system_stats
+        format: "{system.ram_free|gib} of {system.ram_total|gib} GiB"
+    actions:
+      - id: cancel-run
+        label: Cancel current job
+        confirm: true
+        call:
+          - { http: "POST http://127.0.0.1:8188/interrupt" }
+          - { http: 'POST http://127.0.0.1:8188/queue {"clear": true}' }
+      # Resource-limit toggles left out of v1: limits.sh runs its own sudo commands,
+      # which the sudoers rule doesn't cover yet.
+
+  - id: imagegen-viewer
+    group: imagegen
+    name: imagegen viewer
+    description: Browse projects, characters, wallpapers and runs.
+    runner: wsl
+    start: { run: "exec ~/venvs/imagegen/bin/python ~/imagegen/imagegen.py app serve --port 8191" }
+    stop: { exec: "pkill -f '[i]magegen.py app serve' || true" }
+    autostart: true
+    ports: [8191]
+    open_url: http://127.0.0.1:8191/
+    health: { http: "http://127.0.0.1:8191/api/overview" }
+
+  - id: imagegen-tunnel
+    group: imagegen
+    name: imagegen tunnel
+    description: Temporary tunnel so Claude project threads can use the imagegen tools.
+    runner: wsl
+    start: { run: "exec ~/venvs/imagegen/bin/python ~/imagegen/imagegen.py tunnel --idle-min 240 --port 8192" }
+    stop: { exec: "pkill -f '[i]magegen.py tunnel'; pkill -x cloudflared; true" }
+    autostart: false
+    restart_on_crash: false       # every start makes a new URL and token
+    depends_on: [comfyui]
+    ports: [8192]
+    health: { exec: "pgrep -f '[i]magegen.py tunnel' >/dev/null" }
+    no_log: true                  # its output holds the token: nothing goes to disk
+    capture:
+      # tunnel.py prints: "  imagegen tunnel: IMAGEGEN_TUNNEL_URL=<url>/mcp IMAGEGEN_TUNNEL_TOKEN=<token>"
+      - { key: paste, label: Paste into the thread, regex: '(imagegen tunnel: IMAGEGEN_TUNNEL_URL=\S+ IMAGEGEN_TUNNEL_TOKEN=\S+)', secret: true }
+      - { key: url, label: URL, regex: 'IMAGEGEN_TUNNEL_URL=(\S+)', secret: true }
+      - { key: token, label: Token, regex: 'IMAGEGEN_TUNNEL_TOKEN=(\S+)', secret: true }
+
+  - id: imagegen-board
+    group: imagegen
+    name: imagegen board
+    description: Rate images for a project. Started from the CLI during triage.
+    ports: [8190]
+    health: { tcp: 8190 }
+
+  - id: imagegen-daily
+    group: imagegen
+    name: Daily wallpaper
+    description: Makes a new wallpaper every morning and sets it as the desktop background.
+    kind: task
+    runner: wsl
+    statuses:
+      - key: schedule
+        label: Schedule
+        exec: "windows/daily-task.sh status | head -3"
+      - key: last_run
+        label: Last run
+        file: 'C:\Users\lalli\Pictures\imagegen\daily.log'
+        format: "{|lastline}"
+    actions:
+      - { id: run-now, label: Run now, call: { exec: "windows/daily-task.sh run" } }
+      - { id: schedule-on, label: Turn schedule on, call: { exec: "windows/daily-task.sh on --at 06:00" } }
+      - { id: schedule-off, label: Turn schedule off, call: { exec: "windows/daily-task.sh off" } }
+
+  # ---------------------------------------------------------- Tulu's Theater
+  - id: tulus-theater
+    group: theater
+    name: Tulu's Theater
+    description: Shared series and movie tracker.
+    runner: powershell
+    # Runs the server directly, so the POSIX `NODE_ENV=...` in `npm start` doesn't matter.
+    # Run `npm run build` in C:\dev\tulus-teater after code changes, or only the API answers.
+    cwd: 'C:\dev\tulus-teater\apps\server'
+    env: { NODE_ENV: production }
+    start: { run: "npx tsx src/index.ts" }
+    stop: { kill_port: 3000 }
+    autostart: false              # on hold until Theater's pending PRs merge; set back to true then
+    ports: [3000]
+    open_url: http://127.0.0.1:3000/
+    health: { http: "http://127.0.0.1:3000/api/health", expect_json: { ok: true } }
+    statuses:
+      - key: tmdb
+        label: TMDB key set
+        http: http://127.0.0.1:3000/api/health
+        format: "{tmdbConfigured|yesno}"
+      # Later: last TMDB refresh and new-episode count, once their routes are confirmed.
+
+  # ---------------------------------------------------- The Household Familiar
+  - id: household-familiar
+    group: familiar
+    name: The Household Familiar
+    description: Supply tracker with restocking quests; runs the Telegram bot.
+    runner: powershell
+    cwd: 'C:\Users\lalli\Documents\TheHouseHoldFamiliar'
+    start: { run: "npm run build; if ($LASTEXITCODE -eq 0) { npm run start -w server }" }
+    stop: { kill_port: 3001 }
+    autostart: true               # Telegram reminders and buttons only work while it runs
+    ports: [3001]
+    open_url: http://localhost:3001/
+    start_timeout_s: 30
+    health: { http: "http://127.0.0.1:3001/api/health", expect_json: { ok: true } }
+    statuses:
+      - key: low
+        label: Running low
+        http: http://127.0.0.1:3001/api/reminders
+        format: "{|len}"
+      - key: quests
+        label: Active quests
+        http: http://127.0.0.1:3001/api/quests
+        format: "{active|len}"
+      - key: level
+        label: Level
+        http: http://127.0.0.1:3001/api/familiar
+        format: "Level {level} · {totalXp} XP"
+      - key: telegram
+        label: Telegram
+        http: http://127.0.0.1:3001/api/telegram/status
+        format: "on: {enabled|yesno} · {pending} waiting"
+      - key: telegram_error
+        label: Telegram problem
+        http: http://127.0.0.1:3001/api/telegram/status
+        path: lastError
+    actions:
+      - { id: backup, label: Back up data, call: { http: "POST http://127.0.0.1:3001/api/settings/backup" } }
+      - { id: telegram-test, label: Send Telegram test, call: { http: "POST http://127.0.0.1:3001/api/telegram/test" } }
+      - { id: telegram-pause, label: Pause Telegram, call: { http: 'PUT http://127.0.0.1:3001/api/settings {"telegramEnabled": false}' } }
+      - { id: telegram-resume, label: Resume Telegram, call: { http: 'PUT http://127.0.0.1:3001/api/settings {"telegramEnabled": true}' } }
