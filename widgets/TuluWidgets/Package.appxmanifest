@@ -9,8 +9,8 @@
   IgnorableNamespaces="uap uap3 com rescap desktop6">
 
   <!--
-    The OID in Publisher marks this as an unsigned package, so it installs with
-    `Add-AppxPackage -AllowUnsigned` and no certificate. Bump Version for every install.
+    Not signed: scripts\install-widgets.ps1 registers the unpacked package (Developer Mode).
+    The OID in Publisher marks it as an unsigned package.
   -->
   <Identity
     Name="tulu.Widgets"

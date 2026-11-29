@@ -23,25 +23,37 @@ if (-not $Msix) {
   if (-not $Msix) { throw "Build finished but no .msix was found under widgets\TuluWidgets\AppPackages." }
 }
 
-# The Windows App SDK runtime it runs on. The build puts it in Dependencies\x64 next to the package.
+# 2. The Windows App SDK runtime it runs on. The build puts it in Dependencies\x64 next to the package.
 $deps = @(Get-ChildItem (Join-Path (Split-Path -Parent $Msix) "Dependencies\x64") -Filter *.msix -ErrorAction SilentlyContinue | ForEach-Object FullName)
-if (-not $deps -and -not (Get-AppxPackage -Name "$runtime*" | Where-Object { $_.Architecture -eq "X64" })) {
+if (-not (Get-AppxPackage -Name "$runtime*" | Where-Object { $_.Architecture -eq "X64" })) {
   Write-Host "Installing the Windows App SDK 1.8 runtime..."
-  winget install --id $runtime -e --accept-source-agreements --accept-package-agreements
+  if ($deps) { foreach ($d in $deps) { Add-AppxPackage -Path $d } }
+  else { winget install --id $runtime -e --accept-source-agreements --accept-package-agreements }
 }
 
-# 2. Replace the installed package. Pinned tulu widgets have to be re-added after this.
+# 3. Remove the installed copy. Pinned tulu widgets have to be re-added after this.
 $old = Get-AppxPackage -Name "tulu.Widgets"
 if ($old) {
   Write-Host "Removing the installed tulu widgets $($old.Version)..."
+  Get-Process TuluWidgets -ErrorAction SilentlyContinue | Stop-Process -Force
   Remove-AppxPackage $old.PackageFullName
 }
-Write-Host "Installing $Msix ..."
+
+# 4. Unpack and register it in place. Registering an unpacked package skips the signature
+#    check (Windows only allows it in Developer Mode), so no certificate is needed.
+#    The files stay in %LOCALAPPDATA%\tulu-widgets\package; don't delete that folder.
+$dir = Join-Path $env:LOCALAPPDATA "tulu-widgets\package"
+Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
+$zip = Join-Path $env:TEMP "tulu-widgets.zip"
+Copy-Item $Msix $zip -Force
+Expand-Archive $zip $dir -Force
+Remove-Item $zip
+Remove-Item -LiteralPath "$dir\AppxSignature.p7s", "$dir\AppxBlockMap.xml", "$dir\[Content_Types].xml" -Force -ErrorAction SilentlyContinue
+Write-Host "Registering $dir ..."
 try {
-  if ($deps) { Add-AppxPackage -Path $Msix -AllowUnsigned -DependencyPath $deps }
-  else { Add-AppxPackage -Path $Msix -AllowUnsigned }
+  Add-AppxPackage -Register "$dir\AppxManifest.xml"
 } catch {
-  Write-Host "Install failed. If it mentions signing or 'unsigned', turn on Developer Mode (Settings > System > For developers) and run this again." -ForegroundColor Yellow
+  Write-Host "Register failed. Check that Developer Mode is on (Settings > System > For developers)." -ForegroundColor Yellow
   throw
 }
 Write-Host "Installed. Press Win+W, then '+' (Add widgets), and pick imagegen, The Household Familiar or Tulu's Theater."

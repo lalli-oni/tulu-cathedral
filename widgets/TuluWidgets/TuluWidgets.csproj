@@ -21,7 +21,7 @@
     <EnableMsixTooling>true</EnableMsixTooling>
     <WindowsPackageType>MSIX</WindowsPackageType>
     <UseWinUI>false</UseWinUI>
-    <!-- Installed unsigned (Add-AppxPackage -AllowUnsigned); see the Publisher in Package.appxmanifest. -->
+    <!-- Not signed: scripts\install-widgets.ps1 registers the unpacked package (needs Developer Mode). -->
     <AppxPackageSigningEnabled>false</AppxPackageSigningEnabled>
     <AppxBundle>Never</AppxBundle>
     <AppxPackageDir>$(MSBuildProjectDirectory)\AppPackages\</AppxPackageDir>

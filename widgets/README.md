@@ -50,7 +50,7 @@ powershell -ExecutionPolicy Bypass -File C:\dev\tulu-cathedral\scripts\install-w
 powershell -ExecutionPolicy Bypass -File C:\dev\tulu-cathedral\scripts\install-widgets.ps1
 ```
 
-The script installs the Windows App SDK 1.8 runtime from the package's `Dependencies\x64` folder (or winget if that's missing), then installs the package unsigned (`Add-AppxPackage -AllowUnsigned`, no certificate). If Windows refuses the unsigned package, turn on Developer Mode (Settings > System > For developers) and run it again.
+The script installs the Windows App SDK 1.8 runtime from the package's `Dependencies\x64` folder (or winget if that's missing), then unpacks the package to `%LOCALAPPDATA%\tulu-widgets\package` and registers it from there (`Add-AppxPackage -Register`). That needs **Developer Mode** (Settings > System > For developers) but no certificate. Double-clicking the .msix doesn't work: App Installer only accepts signed packages.
 
 Then press **Win+W**, click **+**, and add the tulu widgets. Reinstalling removes pinned tulu widgets, so add them again afterwards.
 
