@@ -82,7 +82,12 @@ const ops: Record<string, (v: unknown) => unknown> = {
   gib: (v) => (typeof v === "number" ? (v / 1024 ** 3).toFixed(1) : v),
   yesno: (v) => (v ? "yes" : "no"),
   // An array of items as "Milk, Coffee": strings as-is, objects by name/title/label.
-  names: (v) => (Array.isArray(v) ? v.map(itemName).filter(Boolean).join(", ") : v),
+  // Unknown item shapes fall back to a count, so a list never reads as empty.
+  names: (v) => {
+    if (!Array.isArray(v)) return v;
+    const n = v.map(itemName).filter(Boolean);
+    return n.length ? n.join(", ") : v.length ? `${v.length} item${v.length === 1 ? "" : "s"}` : "";
+  },
   lastline: (v) => String(v ?? "").trimEnd().split(/\r?\n/).pop() ?? "",
 };
 
