@@ -90,9 +90,10 @@ services:
     health: { exec: "pgrep -f '[i]magegen.py tunnel' >/dev/null" }
     no_log: true                  # its output holds the token: nothing goes to disk
     capture:
-      # VERIFY on tulu: match the lines `gen tunnel` prints.
-      - { key: url, label: URL, regex: '(https://[a-z0-9-]+\.trycloudflare\.com)', secret: true }
-      - { key: token, label: Token, regex: '[Tt]oken\W+([A-Za-z0-9_\-\.]{16,})', secret: true }
+      # tunnel.py prints: "  imagegen tunnel: IMAGEGEN_TUNNEL_URL=<url>/mcp IMAGEGEN_TUNNEL_TOKEN=<token>"
+      - { key: paste, label: Paste into the thread, regex: '(imagegen tunnel: IMAGEGEN_TUNNEL_URL=\S+ IMAGEGEN_TUNNEL_TOKEN=\S+)', secret: true }
+      - { key: url, label: URL, regex: 'IMAGEGEN_TUNNEL_URL=(\S+)', secret: true }
+      - { key: token, label: Token, regex: 'IMAGEGEN_TUNNEL_TOKEN=(\S+)', secret: true }
 
   - id: imagegen-board
     group: imagegen

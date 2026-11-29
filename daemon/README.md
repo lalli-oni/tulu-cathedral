@@ -97,14 +97,9 @@ services:
 
 Format ops: `len`, `gib` (bytes to GiB), `yesno`, `lastline`. Paths are dotted, with numbers for array items (`devices.0.vram_free`). An empty path means the whole value.
 
-## To verify on tulu
+## Known gaps
 
-These came from the project inventories and couldn't be tested from here:
-
-- `gen` = `python imagegen.py`. The WSL runner calls `~/venvs/imagegen/bin/python ~/imagegen/imagegen.py` directly.
-- The tunnel's printed URL and token lines match the `capture` regexes.
-- `wsl.exe -u tulu --cd ~/imagegen` (the Linux user is `tulu`).
-- Tulu's Theater runs with `npx tsx src/index.ts` from `apps\server` with `NODE_ENV=production`. That avoids the POSIX `NODE_ENV=...` in `npm start`.
+- Tulu's Theater is on hold (`autostart: false`) until its pending PRs merge. Its start command (`npx tsx src/index.ts` in `apps\server` with `NODE_ENV=production`) is untested.
 
 ## Development
 
