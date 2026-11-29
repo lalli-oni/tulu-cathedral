@@ -100,14 +100,14 @@ export interface WidgetDef {
   headline?: string;
   /** Shown instead of the headline when its value is empty, e.g. "Nothing's running low". */
   headline_empty?: string;
-  /** "serviceId.statusKey" values shown as a small label/value list, e.g. VRAM or active quests. */
+  /** "serviceId.statusKey" values shown as "Label: value" lines above the headline, e.g. the Familiar's level. */
+  top?: string[];
+  /** Same, below the headline, e.g. VRAM or active quests. */
   facts?: string[];
   /** A fixed line under the title, e.g. "On hold". */
   note?: string;
   /** A service whose captured secrets get copy buttons. */
   secrets?: string;
-  /** A service whose open_url is the widget's "Open" link. */
-  open?: string;
 }
 
 export interface Config {
@@ -152,8 +152,8 @@ export function validate(raw: unknown): Config {
     const w = g.widget;
     if (!w) continue;
     const refs: [string, string | undefined][] = [
-      ["headline", w.headline?.split(".")[0]], ["secrets", w.secrets], ["open", w.open],
-      ...(w.facts ?? []).map((f): [string, string] => ["facts", f.split(".")[0]!]),
+      ["headline", w.headline?.split(".")[0]], ["secrets", w.secrets],
+      ...[...(w.top ?? []), ...(w.facts ?? [])].map((f): [string, string] => ["top/facts", f.split(".")[0]!]),
     ];
     for (const [k, id] of refs) {
       if (id && !c.services.some((s) => s.id === id && s.group === g.id)) errors.push(`group ${g.id}: widget.${k} names ${id}, not a service in this group`);

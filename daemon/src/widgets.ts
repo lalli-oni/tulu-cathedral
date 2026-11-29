@@ -56,6 +56,7 @@ export function groupView(sup: Supervisor, groupId: string, opts: ViewOpts = {})
 
   const [headSvc, headKey] = (w.headline ?? "").split(".");
   const headline = headSvc ? headlineOf(sup.get(headSvc), headKey, w.headline_empty) : undefined;
+  const top = size === "small" ? [] : (w.top ?? []).flatMap((f) => factOf(sup, f));
   const facts = size === "small" ? [] : (w.facts ?? []).flatMap((f) => factOf(sup, f));
 
   const controllable = all.filter((s) => s.def.start);
@@ -65,11 +66,6 @@ export function groupView(sup: Supervisor, groupId: string, opts: ViewOpts = {})
   const n = TOP_N[size];
   const shown = all.slice(0, n).map(serviceRow);
   const hidden = all.length - shown.length;
-
-  const openSvc = w.open ? sup.get(w.open) : undefined;
-  const openUrl = openSvc?.def.open_url;
-  // Long names push "Updated" off the footer.
-  const open = openUrl ? { title: openSvc!.def.name.length <= 16 ? `Open ${openSvc!.def.name}` : "Open", url: openUrl } : undefined;
 
   const confirm = confirmOf(sup, groupId, opts.confirm);
   // A medium widget has no room for the confirm box plus everything else.
@@ -84,6 +80,8 @@ export function groupView(sup: Supervisor, groupId: string, opts: ViewOpts = {})
     summary,
     hasNote: Boolean(w.note),
     groupNote: w.note ?? "",
+    hasTop: top.length > 0,
+    top,
     hasFacts: facts.length > 0,
     facts,
     hasHeadline: Boolean(headline),
@@ -95,8 +93,6 @@ export function groupView(sup: Supervisor, groupId: string, opts: ViewOpts = {})
     confirm: confirm ?? { text: "", id: "", op: "", yes: "" },
     hasSecrets: Boolean(secrets),
     secrets: secrets ?? { name: "", rows: [], hasPaste: false, showRows: false },
-    hasOpen: Boolean(open) && size !== "small",
-    open: open ?? { title: "", url: "" },
     hasFlash: Boolean(opts.note),
     flash: { text: opts.note ?? "", color: opts.noteColor ?? "default" },
     updated: new Date().toTimeString().slice(0, 5),
@@ -137,6 +133,7 @@ function serviceRow(s: Service) {
     detailColor = "attention";
   }
   const button = buttonOf(s);
+  const openUrl = UP.includes(s.state) ? s.def.open_url : undefined;
   return {
     id: s.def.id,
     name: s.def.name,
@@ -147,15 +144,18 @@ function serviceRow(s: Service) {
     detail,
     detailColor,
     hasButton: Boolean(button),
-    button: button ?? { title: "", op: "" },
+    button: button ?? { title: "", op: "", tooltip: "" },
+    hasOpen: Boolean(openUrl),
+    openUrl: openUrl ?? "",
   };
 }
 
 function buttonOf(s: Service) {
   if (!s.def.start) return undefined;
   if (s.state === "starting" || s.state === "stopping") return undefined;
-  if (UP.includes(s.state)) return { title: "Stop", op: "stop" };
-  return { title: "Start", op: "start" };
+  // Symbols keep the rows narrow; the tooltip says what they do.
+  if (UP.includes(s.state)) return { title: "■", op: "stop", tooltip: `Stop ${s.def.name}` };
+  return { title: "▶", op: "start", tooltip: `Start ${s.def.name}` };
 }
 
 /** The tunnel's URL/token. Values never leave the daemon here: the provider fetches /secrets when a copy button is pressed. */

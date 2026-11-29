@@ -24,7 +24,7 @@ function makeSup() {
     validate({
       daemon: { port: 1, log_dir: logDir },
       runners: {},
-      groups: [{ id: "img", name: "imagegen", widget: { headline: "gpu.queue", facts: ["gpu.vram"], secrets: "tunnel", open: "viewer" } }],
+      groups: [{ id: "img", name: "imagegen", widget: { headline: "gpu.queue", facts: ["gpu.vram"], secrets: "tunnel" } }],
       services: [
         svc("gpu", {
           statuses: [
@@ -71,10 +71,11 @@ test("medium: headline, top 3 services, buttons by state, more line", () => {
   assert.deepEqual(v.services.map((s) => s.id), ["gpu", "viewer", "tunnel"]);
   assert.equal(v.services[0]!.detail, "", "rows are about the service, not app data");
   assert.deepEqual(v.facts, [{ label: "VRAM free", value: "10.2 of 24.0 GiB" }]);
-  assert.deepEqual(v.services.map((s) => s.button.title), ["Stop", "Stop", "Start"]);
+  assert.deepEqual(v.services.map((s) => s.button.op), ["stop", "stop", "start"]);
+  assert.equal(v.services[1]!.button.tooltip, "Stop VIEWER");
   assert.ok(v.hasMore && v.more.startsWith("+2 more"));
   assert.equal(v.hasSecrets, false, "no secrets while the tunnel is stopped");
-  assert.equal(v.open.url, "http://127.0.0.1:8191/");
+  assert.deepEqual(v.services.map((s) => s.openUrl), ["", "http://127.0.0.1:8191/", ""], "Open only on running web apps");
 });
 
 test("headline: item names, empty text, and the engine being off", async () => {
@@ -108,7 +109,6 @@ test("small is read-only: no services, buttons or secrets", () => {
   const v = groupView(sup, "img", { size: "small" })!;
   assert.equal(v.services.length, 0);
   assert.equal(v.hasSecrets, false);
-  assert.equal(v.hasOpen, false);
   assert.equal(v.hasMore, false);
 });
 
@@ -136,7 +136,7 @@ test("crash shows the error; confirm only while busy", () => {
   const v = groupView(sup, "img", { confirm: "gpu:stop" })!;
   assert.equal(v.services[0]!.detailColor, "attention");
   assert.match(v.services[0]!.detail, /password is required/);
-  assert.equal(v.services[0]!.button.title, "Start");
+  assert.equal(v.services[0]!.button.op, "start");
   assert.equal(v.hasConfirm, false);
 
   gpu.state = "busy";
