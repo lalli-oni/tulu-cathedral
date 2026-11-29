@@ -7,10 +7,26 @@
       "type": "Container",
       "$when": "${!daemonUp}",
       "items": [
-        { "type": "TextBlock", "text": "${title}", "weight": "Bolder", "size": "Medium" },
-        { "type": "TextBlock", "text": "The tulu daemon isn't running.", "color": "Attention", "wrap": true },
-        { "type": "TextBlock", "$when": "${!isSmall}", "text": "Run scripts\\install-daemon.ps1, or check %LOCALAPPDATA%\\tulu-daemon\\logs.", "isSubtle": true, "size": "Small", "wrap": true },
-        { "type": "TextBlock", "text": "Checked ${updated}", "isSubtle": true, "size": "Small" }
+        {
+          "type": "TextBlock",
+          "text": "The tulu daemon isn't running.",
+          "color": "Attention",
+          "wrap": true
+        },
+        {
+          "type": "TextBlock",
+          "$when": "${!isSmall}",
+          "text": "Run scripts\\install-daemon.ps1, or check %LOCALAPPDATA%\\tulu-daemon\\logs.",
+          "isSubtle": true,
+          "size": "Small",
+          "wrap": true
+        },
+        {
+          "type": "TextBlock",
+          "text": "Checked ${updated}",
+          "isSubtle": true,
+          "size": "Small"
+        }
       ]
     },
     {
@@ -18,20 +34,55 @@
       "$when": "${daemonUp}",
       "items": [
         {
-          "type": "ColumnSet",
-          "columns": [
-            { "type": "Column", "width": "stretch", "items": [ { "type": "TextBlock", "text": "${title}", "weight": "Bolder", "size": "Medium" } ] },
-            { "type": "Column", "width": "auto", "verticalContentAlignment": "Center", "items": [ { "type": "TextBlock", "text": "${summary}", "isSubtle": true, "size": "Small" } ] }
-          ]
+          "type": "TextBlock",
+          "text": "${summary}",
+          "isSubtle": true,
+          "size": "Small",
+          "spacing": "None"
         },
-        { "type": "TextBlock", "$when": "${hasNote}", "text": "${groupNote}", "isSubtle": true, "size": "Small", "wrap": true, "spacing": "None" },
+        {
+          "type": "TextBlock",
+          "$when": "${hasNote}",
+          "text": "${groupNote}",
+          "isSubtle": true,
+          "size": "Small",
+          "wrap": true,
+          "spacing": "None"
+        },
         {
           "type": "Container",
           "$when": "${hasHeadline}",
           "spacing": "Small",
           "items": [
-            { "type": "TextBlock", "text": "${headline.label}", "isSubtle": true, "size": "Small" },
-            { "type": "TextBlock", "text": "${headline.text}", "color": "${headline.color}", "size": "Large", "weight": "Bolder", "spacing": "None", "wrap": true, "maxLines": 2 }
+            {
+              "type": "TextBlock",
+              "text": "${headline.label}",
+              "isSubtle": true,
+              "size": "Small",
+              "$when": "${headline.label != ''}"
+            },
+            {
+              "type": "TextBlock",
+              "text": "${headline.text}",
+              "color": "${headline.color}",
+              "size": "Medium",
+              "weight": "Bolder",
+              "spacing": "None",
+              "wrap": true,
+              "maxLines": 3
+            }
+          ]
+        },
+        {
+          "type": "FactSet",
+          "$when": "${hasFacts}",
+          "spacing": "Small",
+          "facts": [
+            {
+              "$data": "${facts}",
+              "title": "${label}",
+              "value": "${value}"
+            }
           ]
         },
         {
@@ -40,34 +91,84 @@
           "style": "attention",
           "spacing": "Small",
           "items": [
-            { "type": "TextBlock", "text": "${confirm.text}", "wrap": true, "size": "Small" },
+            {
+              "type": "TextBlock",
+              "text": "${confirm.text}",
+              "wrap": true,
+              "size": "Small"
+            },
             {
               "type": "ActionSet",
               "actions": [
-                { "type": "Action.Execute", "title": "${confirm.yes}", "verb": "svc", "style": "destructive", "data": { "id": "${confirm.id}", "op": "${confirm.op}", "force": true } },
-                { "type": "Action.Execute", "title": "Cancel", "verb": "dismiss" }
+                {
+                  "type": "Action.Execute",
+                  "title": "${confirm.yes}",
+                  "verb": "svc",
+                  "style": "destructive",
+                  "data": {
+                    "id": "${confirm.id}",
+                    "op": "${confirm.op}",
+                    "force": true
+                  }
+                },
+                {
+                  "type": "Action.Execute",
+                  "title": "Cancel",
+                  "verb": "dismiss"
+                }
               ]
             }
           ]
         },
         {
           "type": "Container",
-          "spacing": "Small",
+          "spacing": "Medium",
           "items": [
             {
               "type": "ColumnSet",
               "$data": "${services}",
               "spacing": "Small",
               "columns": [
-                { "type": "Column", "width": "auto", "verticalContentAlignment": "Center", "items": [ { "type": "TextBlock", "text": "${dot}", "color": "${color}" } ] },
+                {
+                  "type": "Column",
+                  "width": "auto",
+                  "verticalContentAlignment": "Center",
+                  "items": [
+                    {
+                      "type": "TextBlock",
+                      "text": "${dot}",
+                      "color": "${color}"
+                    }
+                  ]
+                },
                 {
                   "type": "Column",
                   "width": "stretch",
                   "verticalContentAlignment": "Center",
                   "items": [
-                    { "type": "TextBlock", "text": "${name}", "weight": "Bolder", "size": "Small" },
-                    { "type": "TextBlock", "text": "${stateLabel}", "isSubtle": true, "size": "Small", "spacing": "None", "$when": "${!hasDetail}" },
-                    { "type": "TextBlock", "text": "${stateLabel} · ${detail}", "color": "${detailColor}", "isSubtle": true, "size": "Small", "spacing": "None", "$when": "${hasDetail}" }
+                    {
+                      "type": "TextBlock",
+                      "text": "${name}",
+                      "weight": "Bolder",
+                      "size": "Small"
+                    },
+                    {
+                      "type": "TextBlock",
+                      "text": "${stateLabel}",
+                      "isSubtle": true,
+                      "size": "Small",
+                      "spacing": "None",
+                      "$when": "${!hasDetail}"
+                    },
+                    {
+                      "type": "TextBlock",
+                      "text": "${stateLabel} · ${detail}",
+                      "color": "${detailColor}",
+                      "isSubtle": true,
+                      "size": "Small",
+                      "spacing": "None",
+                      "$when": "${hasDetail}"
+                    }
                   ]
                 },
                 {
@@ -76,14 +177,35 @@
                   "verticalContentAlignment": "Center",
                   "$when": "${hasButton}",
                   "items": [
-                    { "type": "ActionSet", "actions": [ { "type": "Action.Execute", "title": "${button.title}", "verb": "svc", "data": { "id": "${id}", "op": "${button.op}" } } ] }
+                    {
+                      "type": "ActionSet",
+                      "actions": [
+                        {
+                          "type": "Action.Execute",
+                          "title": "${button.title}",
+                          "verb": "svc",
+                          "data": {
+                            "id": "${id}",
+                            "op": "${button.op}"
+                          }
+                        }
+                      ]
+                    }
                   ]
                 }
               ]
             }
-          ]
+          ],
+          "separator": true
         },
-        { "type": "TextBlock", "$when": "${hasMore}", "text": "${more}", "isSubtle": true, "size": "Small", "wrap": true },
+        {
+          "type": "TextBlock",
+          "$when": "${hasMore}",
+          "text": "${more}",
+          "isSubtle": true,
+          "size": "Small",
+          "wrap": true
+        },
         {
           "type": "Container",
           "$when": "${hasSecrets}",
@@ -92,37 +214,117 @@
             {
               "type": "Container",
               "$when": "${secrets.showRows}",
-              "items": [ {
-              "type": "ColumnSet",
-              "$data": "${secrets.rows}",
-              "spacing": "Small",
-              "columns": [
-                { "type": "Column", "width": "stretch", "verticalContentAlignment": "Center", "items": [
-                  { "type": "TextBlock", "text": "${label}", "isSubtle": true, "size": "Small" },
-                  { "type": "TextBlock", "text": "${display}", "size": "Small", "spacing": "None", "fontType": "Monospace" }
-                ] },
-                { "type": "Column", "width": "auto", "verticalContentAlignment": "Center", "items": [
-                  { "type": "ActionSet", "actions": [ { "type": "Action.Execute", "title": "Copy", "verb": "copy", "data": { "id": "${id}", "key": "${key}" } } ] }
-                ] }
+              "items": [
+                {
+                  "type": "ColumnSet",
+                  "$data": "${secrets.rows}",
+                  "spacing": "Small",
+                  "columns": [
+                    {
+                      "type": "Column",
+                      "width": "stretch",
+                      "verticalContentAlignment": "Center",
+                      "items": [
+                        {
+                          "type": "TextBlock",
+                          "text": "${label}",
+                          "isSubtle": true,
+                          "size": "Small"
+                        },
+                        {
+                          "type": "TextBlock",
+                          "text": "${display}",
+                          "size": "Small",
+                          "spacing": "None",
+                          "fontType": "Monospace"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "Column",
+                      "width": "auto",
+                      "verticalContentAlignment": "Center",
+                      "items": [
+                        {
+                          "type": "ActionSet",
+                          "actions": [
+                            {
+                              "type": "Action.Execute",
+                              "title": "Copy",
+                              "verb": "copy",
+                              "data": {
+                                "id": "${id}",
+                                "key": "${key}"
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
               ]
-              } ]
             },
             {
               "type": "ActionSet",
               "$when": "${secrets.hasPaste}",
-              "actions": [ { "type": "Action.Execute", "title": "Copy tunnel line for Claude", "verb": "copy", "style": "positive", "data": { "id": "${secrets.id}", "key": "paste" } } ]
+              "actions": [
+                {
+                  "type": "Action.Execute",
+                  "title": "Copy tunnel line for Claude",
+                  "verb": "copy",
+                  "style": "positive",
+                  "data": {
+                    "id": "${secrets.id}",
+                    "key": "paste"
+                  }
+                }
+              ]
             }
           ]
         },
-        { "type": "TextBlock", "$when": "${hasFlash}", "text": "${flash.text}", "color": "${flash.color}", "size": "Small", "wrap": true },
+        {
+          "type": "TextBlock",
+          "$when": "${hasFlash}",
+          "text": "${flash.text}",
+          "color": "${flash.color}",
+          "size": "Small",
+          "wrap": true
+        },
         {
           "type": "ColumnSet",
           "spacing": "Small",
           "columns": [
-            { "type": "Column", "width": "stretch", "verticalContentAlignment": "Center", "items": [ { "type": "TextBlock", "text": "Updated ${updated}", "isSubtle": true, "size": "Small" } ] },
-            { "type": "Column", "width": "auto", "$when": "${hasOpen}", "items": [
-              { "type": "ActionSet", "actions": [ { "type": "Action.OpenUrl", "title": "${open.title}", "url": "${open.url}" } ] }
-            ] }
+            {
+              "type": "Column",
+              "width": "stretch",
+              "verticalContentAlignment": "Center",
+              "items": [
+                {
+                  "type": "TextBlock",
+                  "text": "Updated ${updated}",
+                  "isSubtle": true,
+                  "size": "Small"
+                }
+              ]
+            },
+            {
+              "type": "Column",
+              "width": "auto",
+              "$when": "${hasOpen}",
+              "items": [
+                {
+                  "type": "ActionSet",
+                  "actions": [
+                    {
+                      "type": "Action.OpenUrl",
+                      "title": "${open.title}",
+                      "url": "${open.url}"
+                    }
+                  ]
+                }
+              ]
+            }
           ]
         }
       ]

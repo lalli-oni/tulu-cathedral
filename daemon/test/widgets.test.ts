@@ -24,7 +24,7 @@ function makeSup() {
     validate({
       daemon: { port: 1, log_dir: logDir },
       runners: {},
-      groups: [{ id: "img", name: "imagegen", widget: { headline: "gpu.queue", secrets: "tunnel", open: "viewer" } }],
+      groups: [{ id: "img", name: "imagegen", widget: { headline: "gpu.queue", facts: ["gpu.vram"], secrets: "tunnel", open: "viewer" } }],
       services: [
         svc("gpu", {
           statuses: [
@@ -69,17 +69,34 @@ test("medium: headline, top 3 services, buttons by state, more line", () => {
   assert.equal(v.headline.text, "1 running, 2 waiting");
   assert.equal(v.summary, "2 of 3 running");
   assert.deepEqual(v.services.map((s) => s.id), ["gpu", "viewer", "tunnel"]);
-  assert.equal(v.services[0]!.detail, "VRAM free: 10.2 of 24.0 GiB", "headline status isn't repeated in the row");
+  assert.equal(v.services[0]!.detail, "", "rows are about the service, not app data");
+  assert.deepEqual(v.facts, [{ label: "VRAM free", value: "10.2 of 24.0 GiB" }]);
   assert.deepEqual(v.services.map((s) => s.button.title), ["Stop", "Stop", "Start"]);
   assert.ok(v.hasMore && v.more.startsWith("+2 more"));
   assert.equal(v.hasSecrets, false, "no secrets while the tunnel is stopped");
   assert.equal(v.open.url, "http://127.0.0.1:8191/");
 });
 
-test("headline says when the engine is off", () => {
+test("headline: item names, empty text, and the engine being off", async () => {
+  const { format } = await import("../src/checks.ts");
+  assert.equal(format("{|names}", [{ name: "Milk" }, { item: { name: "Coffee" } }, "Soap"]), "Milk, Coffee, Soap");
+  assert.equal(format("{|names}", []), "");
+  const sup2 = new Supervisor(validate({
+    daemon: { port: 1, log_dir: logDir }, runners: {},
+    groups: [{ id: "f", name: "F", widget: { headline: "fam.low", headline_empty: "Nothing's running low" } }],
+    services: [{ id: "fam", group: "f", name: "Fam", start: { run: "true" }, statuses: [{ key: "low", label: "Running low", http: "http://x" }] }],
+  }));
+  const fam = sup2.get("fam")!;
+  fam.state = "running";
+  fam.statuses = { low: "" };
+  assert.equal(groupView(sup2, "f")!.headline.text, "Nothing's running low");
+  fam.statuses = { low: "Milk, Coffee" };
+  assert.deepEqual(groupView(sup2, "f")!.headline, { label: "Running low", text: "Milk, Coffee", color: "accent" });
+
   const sup = makeSup();
   sup.get("gpu")!.state = "stopped";
   assert.equal(groupView(sup, "img")!.headline.text, "GPU is off");
+  assert.equal(groupView(sup, "img")!.hasFacts, false, "no stale facts while it's off");
 });
 
 test("small is read-only: no services, buttons or secrets", () => {

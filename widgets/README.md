@@ -18,7 +18,7 @@ Widgets board ──COM──> TuluWidgets.exe ──HTTP──> tulu daemon (12
 - **`templates/group.json`**: the Adaptive Card template, shared by every widget. The daemon reads it on every request, so **edit it and the widgets pick it up within 5 seconds**, no rebuild. Paste it with sample data into the [Adaptive Cards Designer](https://adaptivecards.io/designer/) to iterate.
 - **`../daemon/src/widgets.ts`**: what each card shows (headline, rows, buttons, top-N per size). TypeScript, tested with `npm test` in `daemon/`. Restart the daemon after changing it.
 - **`TuluWidgets/`**: the C# widget provider. It forwards size changes and button presses and polls the daemon every 5 s while a widget is visible. You only rebuild it when this layer changes. If the daemon is down, it shows a "daemon isn't running" card from a packaged copy of the template.
-- Per group, `widget:` in `services.yaml` picks the headline status, the service with copy buttons, and the "Open" link.
+- Per group, `widget:` in `services.yaml` picks the headline status, small facts (e.g. VRAM, active quests), the service with copy buttons, and the "Open" link. Service rows only show the service's own state; app data goes in the headline and facts.
 
 ### Sizes
 

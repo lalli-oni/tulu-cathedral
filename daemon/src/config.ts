@@ -98,6 +98,10 @@ export interface GroupDef {
 export interface WidgetDef {
   /** "serviceId.statusKey": a status shown big at the top, e.g. the current imagegen run. */
   headline?: string;
+  /** Shown instead of the headline when its value is empty, e.g. "Nothing's running low". */
+  headline_empty?: string;
+  /** "serviceId.statusKey" values shown as a small label/value list, e.g. VRAM or active quests. */
+  facts?: string[];
   /** A fixed line under the title, e.g. "On hold". */
   note?: string;
   /** A service whose captured secrets get copy buttons. */
@@ -147,8 +151,11 @@ export function validate(raw: unknown): Config {
   for (const g of c.groups) {
     const w = g.widget;
     if (!w) continue;
-    const head = w.headline?.split(".")[0];
-    for (const [k, id] of [["headline", head], ["secrets", w.secrets], ["open", w.open]] as const) {
+    const refs: [string, string | undefined][] = [
+      ["headline", w.headline?.split(".")[0]], ["secrets", w.secrets], ["open", w.open],
+      ...(w.facts ?? []).map((f): [string, string] => ["facts", f.split(".")[0]!]),
+    ];
+    for (const [k, id] of refs) {
       if (id && !c.services.some((s) => s.id === id && s.group === g.id)) errors.push(`group ${g.id}: widget.${k} names ${id}, not a service in this group`);
     }
   }

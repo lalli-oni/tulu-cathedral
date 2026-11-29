@@ -55,14 +55,15 @@ export function groupView(sup: Supervisor, groupId: string, opts: ViewOpts = {})
   const all = [...sup.services.values()].filter((s) => s.def.group === groupId);
 
   const [headSvc, headKey] = (w.headline ?? "").split(".");
-  const headline = headSvc ? headlineOf(sup.get(headSvc), headKey) : undefined;
+  const headline = headSvc ? headlineOf(sup.get(headSvc), headKey, w.headline_empty) : undefined;
+  const facts = size === "small" ? [] : (w.facts ?? []).flatMap((f) => factOf(sup, f));
 
   const controllable = all.filter((s) => s.def.start);
   const up = controllable.filter((s) => UP.includes(s.state)).length;
   const summary = controllable.length ? `${up} of ${controllable.length} running` : "";
 
   const n = TOP_N[size];
-  const shown = all.slice(0, n).map((s) => serviceRow(s, headSvc === s.def.id ? headKey : undefined));
+  const shown = all.slice(0, n).map(serviceRow);
   const hidden = all.length - shown.length;
 
   const openSvc = w.open ? sup.get(w.open) : undefined;
@@ -83,6 +84,8 @@ export function groupView(sup: Supervisor, groupId: string, opts: ViewOpts = {})
     summary,
     hasNote: Boolean(w.note),
     groupNote: w.note ?? "",
+    hasFacts: facts.length > 0,
+    facts,
     hasHeadline: Boolean(headline),
     headline: headline ?? { label: "", text: "", color: "default" },
     services: shown,
@@ -102,26 +105,36 @@ export function groupView(sup: Supervisor, groupId: string, opts: ViewOpts = {})
 
 export type GroupViewData = NonNullable<ReturnType<typeof groupView>>;
 
-function headlineOf(svc: Service | undefined, key: string | undefined) {
+/** One label/value line; skipped while the service is down or the value is missing. */
+function factOf(sup: Supervisor, ref: string) {
+  const [id, key] = ref.split(".");
+  const svc = id ? sup.get(id) : undefined;
+  const def = svc?.def.statuses?.find((d) => d.key === key);
+  const value = key ? svc?.statuses[key] : undefined;
+  if (!svc || !def || !value || !UP.includes(svc.state)) return [];
+  return [{ label: def.label, value: short(value, 60) }];
+}
+
+function headlineOf(svc: Service | undefined, key: string | undefined, empty?: string) {
   if (!svc) return undefined;
   const st = svc.def.statuses?.find((s) => s.key === key);
   const value = key ? svc.statuses[key] : undefined;
   if (!UP.includes(svc.state)) {
     return { label: st?.label ?? svc.def.name, text: `${svc.def.name} ${STATE[svc.state].headline}`, color: "default" as Color };
   }
-  return { label: st?.label ?? svc.def.name, text: value ?? "…", color: "accent" as Color };
+  if (value === undefined) return { label: st?.label ?? svc.def.name, text: "…", color: "default" as Color };
+  if (!value.trim() && empty) return { label: "", text: empty, color: "good" as Color };
+  return { label: st?.label ?? svc.def.name, text: value, color: "accent" as Color };
 }
 
-function serviceRow(s: Service, skipStatus?: string) {
+/** A service row is only about the service itself (state, errors); app data goes in headline/facts. */
+function serviceRow(s: Service) {
   const st = STATE[s.state];
   let detail = "";
   let detailColor: Color = "default";
   if ((s.state === "crashed" || s.state === "unhealthy") && s.lastError) {
     detail = short(s.lastError, 80);
     detailColor = "attention";
-  } else {
-    const first = (s.def.statuses ?? []).find((d) => d.key !== skipStatus && s.statuses[d.key]);
-    if (first) detail = `${first.label}: ${short(s.statuses[first.key]!, 60)}`;
   }
   const button = buttonOf(s);
   return {
