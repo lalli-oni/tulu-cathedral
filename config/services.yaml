@@ -181,7 +181,7 @@ services:
       - key: level
         label: Level
         http: http://127.0.0.1:3001/api/familiar
-        format: "{level} · {totalXp} XP"
+        format: "{level}  {progress|bar}  {xpIntoLevel}/{xpForNextLevel} XP"
       - key: telegram
         label: Telegram
         http: http://127.0.0.1:3001/api/telegram/status

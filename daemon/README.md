@@ -98,7 +98,7 @@ services:
     no_log: true                      # never write output to disk
 ```
 
-Format ops: `len`, `gib` (bytes to GiB), `yesno`, `lastline`. Paths are dotted, with numbers for array items (`devices.0.vram_free`). An empty path means the whole value.
+Format ops: `len`, `gib` (bytes to GiB), `yesno`, `lastline`, `names` (a list as "Milk, Coffee"), `bar` (0–1 as `▰▰▰▱▱▱▱▱`). Paths are dotted, with numbers for array items (`devices.0.vram_free`). An empty path means the whole value.
 
 ## Known gaps
 

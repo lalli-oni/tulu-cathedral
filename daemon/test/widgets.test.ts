@@ -82,6 +82,9 @@ test("headline: item names, empty text, and the engine being off", async () => {
   const { format } = await import("../src/checks.ts");
   assert.equal(format("{|names}", [{ name: "Milk" }, { item: { name: "Coffee" } }, "Soap"]), "Milk, Coffee, Soap");
   assert.equal(format("{|names}", []), "");
+  assert.equal(format("{p|bar}", { p: 0.5 }), "▰▰▰▰▱▱▱▱");
+  assert.equal(format("{p|bar}", { p: 0 }), "▱▱▱▱▱▱▱▱");
+  assert.equal(format("{p|bar}", { p: 100 }), "▰▰▰▰▰▰▰▰");
   assert.equal(format("{|names}", [{ id: 1 }, { id: 2 }]), "2 items");
   const sup2 = new Supervisor(validate({
     daemon: { port: 1, log_dir: logDir }, runners: {},

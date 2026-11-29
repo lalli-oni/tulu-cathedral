@@ -88,6 +88,14 @@ const ops: Record<string, (v: unknown) => unknown> = {
     const n = v.map(itemName).filter(Boolean);
     return n.length ? n.join(", ") : v.length ? `${v.length} item${v.length === 1 ? "" : "s"}` : "";
   },
+  // A 0–1 fraction (or 0–100 percent) as a text progress bar: ▰▰▰▱▱▱▱▱
+  bar: (v) => {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return v;
+    const f = Math.min(1, Math.max(0, n > 1 ? n / 100 : n));
+    const full = Math.round(f * 8);
+    return "▰".repeat(full) + "▱".repeat(8 - full);
+  },
   lastline: (v) => String(v ?? "").trimEnd().split(/\r?\n/).pop() ?? "",
 };
 
