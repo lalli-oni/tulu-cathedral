@@ -4,10 +4,17 @@
   "private": true,
   "description": "Always-on service manager for tulu: start, stop and status for tulu's apps over a localhost API.",
   "type": "module",
-  "engines": { "node": ">=22.18" },
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
     "start": "node src/main.ts --config ../config/services.yaml",
     "cli": "node src/cli.ts",
+    "status": "node src/cli.ts",
+    "daemon:install": "powershell -NoProfile -ExecutionPolicy Bypass -File ../scripts/install-daemon.ps1",
+    "daemon:uninstall": "powershell -NoProfile -ExecutionPolicy Bypass -File ../scripts/uninstall-daemon.ps1",
+    "daemon:restart": "npm run daemon:uninstall && npm run daemon:install",
+    "widgets:install": "powershell -NoProfile -ExecutionPolicy Bypass -File ../scripts/install-widgets.ps1",
     "test": "node --test test/*.test.ts",
     "typecheck": "tsc --noEmit"
   },

@@ -104,6 +104,16 @@ Format ops: `len`, `gib` (bytes to GiB), `yesno`, `lastline`. Paths are dotted, 
 
 - Tulu's Theater is on hold (`autostart: false`) until its pending PRs merge. Its start command (`npx tsx src/index.ts` in `apps\server` with `NODE_ENV=production`) is untested.
 
+## npm scripts (in `daemon/`, on tulu)
+
+| | |
+|---|---|
+| `npm run daemon:restart` | reinstall and restart the background daemon, e.g. after `git pull` |
+| `npm run daemon:install` / `daemon:uninstall` | the logon task, same as the scripts in `scripts\` |
+| `npm start` | run the daemon in this terminal instead (stop the background one first) |
+| `npm run status` | status of everything (`npm run cli -- start comfyui` etc. for the rest) |
+| `npm run widgets:install -- -Msix <file>` | install the Windows widgets |
+
 ## Development
 
 ```bash
