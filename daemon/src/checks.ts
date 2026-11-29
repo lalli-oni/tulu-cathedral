@@ -81,8 +81,32 @@ const ops: Record<string, (v: unknown) => unknown> = {
   len: (v) => (Array.isArray(v) || typeof v === "string" ? v.length : v && typeof v === "object" ? Object.keys(v).length : 0),
   gib: (v) => (typeof v === "number" ? (v / 1024 ** 3).toFixed(1) : v),
   yesno: (v) => (v ? "yes" : "no"),
+  // An array of items as "Milk, Coffee": strings as-is, objects by name/title/label.
+  // Unknown item shapes fall back to a count, so a list never reads as empty.
+  names: (v) => {
+    if (!Array.isArray(v)) return v;
+    const n = v.map(itemName).filter(Boolean);
+    return n.length ? n.join(", ") : v.length ? `${v.length} item${v.length === 1 ? "" : "s"}` : "";
+  },
+  // A 0–1 fraction (or 0–100 percent) as a text progress bar: ▰▰▰▱▱▱▱▱
+  bar: (v) => {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return v;
+    const f = Math.min(1, Math.max(0, n > 1 ? n / 100 : n));
+    const full = Math.round(f * 8);
+    return "▰".repeat(full) + "▱".repeat(8 - full);
+  },
   lastline: (v) => String(v ?? "").trimEnd().split(/\r?\n/).pop() ?? "",
 };
+
+function itemName(x: unknown): string {
+  if (typeof x === "string") return x;
+  if (!x || typeof x !== "object") return "";
+  const o = x as Record<string, unknown>;
+  for (const k of ["name", "title", "label", "itemName"]) if (typeof o[k] === "string") return o[k] as string;
+  for (const k of ["item", "supply"]) if (o[k] && typeof o[k] === "object") return itemName(o[k]);
+  return "";
+}
 
 /** Fill "{path|op}" placeholders from a value. */
 export function format(template: string, value: unknown): string {

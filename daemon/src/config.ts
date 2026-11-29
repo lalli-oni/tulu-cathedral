@@ -87,10 +87,33 @@ export interface ServiceDef {
   no_log?: boolean;
 }
 
+/** One group = one widget. */
+export interface GroupDef {
+  id: string;
+  name: string;
+  widget?: WidgetDef;
+}
+
+/** How a group's widget looks. Everything is optional; services show in config order. */
+export interface WidgetDef {
+  /** "serviceId.statusKey": a status shown big at the top, e.g. the current imagegen run. */
+  headline?: string;
+  /** Shown instead of the headline when its value is empty, e.g. "Nothing's running low". */
+  headline_empty?: string;
+  /** "serviceId.statusKey" values shown as "Label: value" lines above the headline, e.g. the Familiar's level. */
+  top?: string[];
+  /** Same, below the headline, e.g. VRAM or active quests. */
+  facts?: string[];
+  /** A fixed line under the title, e.g. "On hold". */
+  note?: string;
+  /** A service whose captured secrets get copy buttons. */
+  secrets?: string;
+}
+
 export interface Config {
   daemon: { port: number; log_dir: string; poll_seconds?: number };
   runners: Record<string, Runner>;
-  groups: { id: string; name: string }[];
+  groups: GroupDef[];
   services: ServiceDef[];
 }
 
@@ -123,6 +146,17 @@ export function validate(raw: unknown): Config {
     for (const r of runners) if (r && !c.runners[r]) errors.push(`${s.id}: unknown runner ${r}`);
     for (const k of calls) {
       if (!k || (!("exec" in k) && !("http" in k))) errors.push(`${s.id}: every action call needs exec or http`);
+    }
+  }
+  for (const g of c.groups) {
+    const w = g.widget;
+    if (!w) continue;
+    const refs: [string, string | undefined][] = [
+      ["headline", w.headline?.split(".")[0]], ["secrets", w.secrets],
+      ...[...(w.top ?? []), ...(w.facts ?? [])].map((f): [string, string] => ["top/facts", f.split(".")[0]!]),
+    ];
+    for (const [k, id] of refs) {
+      if (id && !c.services.some((s) => s.id === id && s.group === g.id)) errors.push(`group ${g.id}: widget.${k} names ${id}, not a service in this group`);
     }
   }
   for (const s of c.services) {

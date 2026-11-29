@@ -1,0 +1,41 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  daemon:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: daemon } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  # Builds the widget provider into an unsigned .msix you can download from the run's artifacts
+  # and install on tulu with scripts\install-widgets.ps1 -Msix <file>.
+  widgets:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - uses: microsoft/setup-msbuild@v2
+      - name: Build MSIX
+        run: msbuild widgets\TuluWidgets\TuluWidgets.csproj /restore /m /v:minimal /p:Configuration=Release /p:Platform=x64 /p:GenerateAppxPackageOnBuild=true
+      - name: List output
+        shell: pwsh
+        run: Get-ChildItem widgets\TuluWidgets\AppPackages -Recurse -File | Select-Object FullName, Length
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tulu-widgets-msix
+          # The package plus the x64 Windows App SDK runtime it needs (install-widgets.ps1 installs both).
+          path: |
+            widgets/TuluWidgets/AppPackages/*/TuluWidgets_*.msix
+            widgets/TuluWidgets/AppPackages/*/Dependencies/x64/*.msix
+          if-no-files-found: error

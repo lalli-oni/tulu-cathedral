@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { NeedsConfirm, type Supervisor } from "./supervisor.ts";
+import { groupView, readTemplate, type ViewOpts } from "./widgets.ts";
 
 /**
  * Localhost API for the widgets, the tray panel and the CLI.
@@ -48,6 +49,22 @@ async function route(sup: Supervisor, req: IncomingMessage, res: ServerResponse)
       groups: sup.cfg.groups,
       services: [...sup.services.values()].map((s) => s.snapshot()),
     });
+  }
+
+  // Widgets: the card template, and one group's card data.
+  if (req.method === "GET" && parts[0] === "api" && parts[1] === "widgets") {
+    if (parts[2] === "template" && !parts[3]) {
+      res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
+      return res.end(readTemplate());
+    }
+    const q = url.searchParams;
+    const view = parts[2] && !parts[3] ? groupView(sup, parts[2], {
+      size: (q.get("size") ?? undefined) as ViewOpts["size"],
+      confirm: q.get("confirm") ?? undefined,
+      note: q.get("note") ?? undefined,
+      noteColor: (q.get("noteColor") ?? undefined) as ViewOpts["noteColor"],
+    }) : undefined;
+    return view ? send(res, 200, view) : send(res, 404, { error: `unknown group ${parts[2]}` });
   }
 
   if (parts[0] !== "api" || parts[1] !== "services" || !parts[2]) return send(res, 404, { error: "not found" });

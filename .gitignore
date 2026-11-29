@@ -1,2 +1,5 @@
 node_modules/
 *.log
+widgets/TuluWidgets/bin/
+widgets/TuluWidgets/obj/
+widgets/TuluWidgets/AppPackages/

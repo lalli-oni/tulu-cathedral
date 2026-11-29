@@ -56,6 +56,8 @@ GETs need nothing. POSTs need the header `X-Tulu-Daemon: 1`.
 | `POST /api/services/:id/stop[?force=1]` | 409 `{ needs_confirm: true }` while busy |
 | `POST /api/services/:id/restart[?force=1]` | |
 | `POST /api/services/:id/actions/:action[?force=1]` | 409 for actions marked `confirm` |
+| `GET /api/widgets/template` | the widgets' Adaptive Card template, read from `widgets/templates/group.json` on each request |
+| `GET /api/widgets/:group?size=small\|medium\|large` | one widget's card data. Also `confirm=id:op`, `note=`, `noteColor=` (set by the widget provider) |
 
 States: `stopped`, `starting`, `running`, `busy`, `unhealthy`, `stopping`, `crashed`, `unknown`, and `task` for things with nothing to start (the daily wallpaper).
 
@@ -67,7 +69,8 @@ States: `stopped`, `starting`, `running`, `busy`, `unhealthy`, `stopping`, `cras
 daemon: { port: 7341, log_dir: '%LOCALAPPDATA%\tulu-daemon\logs', poll_seconds: 10 }
 runners:            # how a command string becomes a process; the command is the last argument
   wsl: { exec: [wsl.exe, -d, Ubuntu-24.04, -e, bash, -lc], prefix: "cd ~ && " }
-groups: [{ id: imagegen, name: imagegen }]   # one widget per group
+groups:                                     # one widget per group
+  - { id: imagegen, name: imagegen, widget: { headline: comfyui.queue, secrets: imagegen-tunnel, open: imagegen-viewer } }
 services:
   - id: my-app
     group: imagegen
@@ -95,11 +98,21 @@ services:
     no_log: true                      # never write output to disk
 ```
 
-Format ops: `len`, `gib` (bytes to GiB), `yesno`, `lastline`. Paths are dotted, with numbers for array items (`devices.0.vram_free`). An empty path means the whole value.
+Format ops: `len`, `gib` (bytes to GiB), `yesno`, `lastline`, `names` (a list as "Milk, Coffee"), `bar` (0–1 as `▰▰▰▱▱▱▱▱`). Paths are dotted, with numbers for array items (`devices.0.vram_free`). An empty path means the whole value.
 
 ## Known gaps
 
 - Tulu's Theater is on hold (`autostart: false`) until its pending PRs merge. Its start command (`npx tsx src/index.ts` in `apps\server` with `NODE_ENV=production`) is untested.
+
+## npm scripts (in `daemon/`, on tulu)
+
+| | |
+|---|---|
+| `npm run daemon:restart` | reinstall and restart the background daemon, e.g. after `git pull` |
+| `npm run daemon:install` / `daemon:uninstall` | the logon task, same as the scripts in `scripts\` |
+| `npm start` | run the daemon in this terminal instead (stop the background one first) |
+| `npm run status` | status of everything (`npm run cli -- start comfyui` etc. for the rest) |
+| `npm run widgets:install -- -Msix <file>` | install the Windows widgets |
 
 ## Development
 
