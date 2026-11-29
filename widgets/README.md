@@ -38,10 +38,10 @@ The tunnel URL and token never go into card data (the token shows as `•••�
 
 Needs the tulu daemon running (see [daemon/README.md](../daemon/README.md)).
 
-**Easiest:** download `tulu-widgets-msix` from the latest [ci run](../../actions/workflows/ci.yml) on GitHub, unzip it, then:
+**Easiest:** download `tulu-widgets-msix` from the latest [ci run](../../actions/workflows/ci.yml) on GitHub, unzip it (keep its `Dependencies` folder next to the package), then:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File C:\dev\tulu-cathedral\scripts\install-widgets.ps1 -Msix C:\path\to\TuluWidgets_0.1.0.0_x64.msix
+powershell -ExecutionPolicy Bypass -File C:\dev\tulu-cathedral\scripts\install-widgets.ps1 -Msix C:\path\to\TuluWidgets_0.1.0.0_x64_Test\TuluWidgets_0.1.0.0_x64.msix
 ```
 
 **Or build on tulu** (needs Visual Studio 2022 or its Build Tools with the ".NET desktop development" workload, and the .NET 10 SDK):
@@ -50,7 +50,7 @@ powershell -ExecutionPolicy Bypass -File C:\dev\tulu-cathedral\scripts\install-w
 powershell -ExecutionPolicy Bypass -File C:\dev\tulu-cathedral\scripts\install-widgets.ps1
 ```
 
-The script installs the Windows App SDK 1.8 runtime if it's missing, then installs the package unsigned (`Add-AppxPackage -AllowUnsigned`, no certificate). If Windows refuses the unsigned package, turn on Developer Mode (Settings > System > For developers) and run it again.
+The script installs the Windows App SDK 1.8 runtime from the package's `Dependencies\x64` folder (or winget if that's missing), then installs the package unsigned (`Add-AppxPackage -AllowUnsigned`, no certificate). If Windows refuses the unsigned package, turn on Developer Mode (Settings > System > For developers) and run it again.
 
 Then press **Win+W**, click **+**, and add the tulu widgets. Reinstalling removes pinned tulu widgets, so add them again afterwards.
 

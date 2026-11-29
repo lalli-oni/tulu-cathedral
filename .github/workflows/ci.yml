@@ -2,7 +2,7 @@ name: ci
 
 on:
   push:
-    branches: [main, "claude/**"]
+    branches: [main]
   pull_request:
 
 jobs:
@@ -34,5 +34,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: tulu-widgets-msix
-          path: widgets/TuluWidgets/AppPackages/**/*.msix
+          # The package plus the x64 Windows App SDK runtime it needs (install-widgets.ps1 installs both).
+          path: |
+            widgets/TuluWidgets/AppPackages/*/TuluWidgets_*.msix
+            widgets/TuluWidgets/AppPackages/*/Dependencies/x64/*.msix
           if-no-files-found: error

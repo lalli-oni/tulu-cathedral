@@ -9,13 +9,7 @@ $repo = Split-Path -Parent $PSScriptRoot
 $proj = "$repo\widgets\TuluWidgets\TuluWidgets.csproj"
 $runtime = "Microsoft.WindowsAppRuntime.1.8"
 
-# 1. The Windows App SDK runtime the provider runs on.
-if (-not (Get-AppxPackage -Name "$runtime*" | Where-Object { $_.Architecture -eq "X64" })) {
-  Write-Host "Installing the Windows App SDK 1.8 runtime..."
-  winget install --id $runtime -e --accept-source-agreements --accept-package-agreements
-}
-
-# 2. Build, unless a package was given.
+# 1. Build, unless a package was given.
 if (-not $Msix) {
   $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
   $msbuild = if (Test-Path $vswhere) { & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -find "MSBuild\**\Bin\MSBuild.exe" | Select-Object -First 1 }
@@ -25,11 +19,18 @@ if (-not $Msix) {
   Remove-Item "$repo\widgets\TuluWidgets\AppPackages" -Recurse -Force -ErrorAction SilentlyContinue
   & $msbuild $proj /restore /m /v:minimal /p:Configuration=Release /p:Platform=x64 /p:GenerateAppxPackageOnBuild=true
   if ($LASTEXITCODE -ne 0) { throw "Build failed." }
-  $Msix = (Get-ChildItem "$repo\widgets\TuluWidgets\AppPackages" -Recurse -Filter *.msix | Select-Object -First 1).FullName
+  $Msix = (Get-ChildItem "$repo\widgets\TuluWidgets\AppPackages" -Recurse -Filter "TuluWidgets_*.msix" | Select-Object -First 1).FullName
   if (-not $Msix) { throw "Build finished but no .msix was found under widgets\TuluWidgets\AppPackages." }
 }
 
-# 3. Replace the installed package. Pinned tulu widgets have to be re-added after this.
+# The Windows App SDK runtime it runs on. The build puts it in Dependencies\x64 next to the package.
+$deps = @(Get-ChildItem (Join-Path (Split-Path -Parent $Msix) "Dependencies\x64") -Filter *.msix -ErrorAction SilentlyContinue | ForEach-Object FullName)
+if (-not $deps -and -not (Get-AppxPackage -Name "$runtime*" | Where-Object { $_.Architecture -eq "X64" })) {
+  Write-Host "Installing the Windows App SDK 1.8 runtime..."
+  winget install --id $runtime -e --accept-source-agreements --accept-package-agreements
+}
+
+# 2. Replace the installed package. Pinned tulu widgets have to be re-added after this.
 $old = Get-AppxPackage -Name "tulu.Widgets"
 if ($old) {
   Write-Host "Removing the installed tulu widgets $($old.Version)..."
@@ -37,7 +38,8 @@ if ($old) {
 }
 Write-Host "Installing $Msix ..."
 try {
-  Add-AppxPackage -Path $Msix -AllowUnsigned
+  if ($deps) { Add-AppxPackage -Path $Msix -AllowUnsigned -DependencyPath $deps }
+  else { Add-AppxPackage -Path $Msix -AllowUnsigned }
 } catch {
   Write-Host "Install failed. If it mentions signing or 'unsigned', turn on Developer Mode (Settings > System > For developers) and run this again." -ForegroundColor Yellow
   throw
