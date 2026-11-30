@@ -34,6 +34,10 @@ Widgets don't scroll, so if a card gets cut off, lower `TOP_N` in `daemon/src/wi
 
 The tunnel URL and token never go into card data (the token shows as `••••••••`). On Copy, the provider fetches it from `/api/services/:id/secrets`, pipes it to `clip.exe` and forgets it.
 
+### Icon
+
+The widget icon is lil tulu's shard, the logo mark from the lil tulu design system (its `Shard` component). The SVG sources are in `TuluWidgets/Assets/source/`: `shard.svg` for the small icons and `shard-lockup.svg` (with fragments and sparkles) for the 150×150 tile. The PNGs are transparent so they work on the board's light and dark themes, and each has a `.scale-200` copy for high-DPI screens. To change the icon, edit the SVGs, export them at the sizes in `TuluWidgets/Assets/`, then rebuild and reinstall the package.
+
 ## Install on tulu
 
 Needs the tulu daemon running (see [daemon/README.md](../daemon/README.md)).
@@ -65,4 +69,4 @@ Then press **Win+W**, click **+**, and add the tulu widgets. Reinstalling remove
 - The Household Familiar's "Restocked" button (needs an API in the Familiar first).
 - Custom actions from `services.yaml` (Cancel current job, Run wallpaper now, Telegram test). The daemon already supports them; they need a row of buttons in the large size.
 - Lock screen: the small size is read-only on purpose, but it hasn't been checked on the 25H2 lock screen yet.
-- A lil tulu look. The icon is a placeholder chibi; the colors are the board's own.
+- A lil tulu look for the cards themselves. The colors and fonts are the board's own.
