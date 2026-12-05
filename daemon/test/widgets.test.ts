@@ -27,6 +27,10 @@ function makeSup() {
       groups: [{ id: "img", name: "imagegen", widget: { headline: "gpu.queue", facts: ["gpu.vram"], secrets: "tunnel" } }],
       services: [
         svc("gpu", {
+          actions: [
+            { id: "unload", label: "Unload models", icon: "⏏", call: { http: "POST http://x" } },
+            { id: "cancel", label: "Cancel current job", confirm: true, call: { http: "POST http://x" } },
+          ],
           statuses: [
             { key: "queue", label: "Current run", http: "http://x" },
             { key: "vram", label: "VRAM free", http: "http://x" },
@@ -148,6 +152,24 @@ test("crash shows the error; confirm only while busy", () => {
   const c = groupView(sup, "img", { confirm: "gpu:stop" })!;
   assert.ok(c.hasConfirm);
   assert.equal(c.confirm.yes, "Stop anyway");
+});
+
+test("actions with an icon get a row button while the service is up; confirm for actions", () => {
+  const sup = makeSup();
+  const gpu = sup.get("gpu")!;
+  gpu.state = "stopped";
+  assert.equal(groupView(sup, "img")!.services[0]!.hasActions, false, "no unload while ComfyUI is off");
+
+  gpu.state = "busy";
+  const v = groupView(sup, "img")!;
+  assert.deepEqual(v.services[0]!.actions, [{ id: "gpu", action: "unload", title: "⏏", tooltip: "Unload models" }]);
+  assert.equal(v.services[1]!.hasActions, false);
+  assert.equal(v.confirm.verb, "svc", "the template always has a verb to bind");
+
+  const c = groupView(sup, "img", { confirm: "gpu:action:cancel" })!;
+  assert.ok(c.hasConfirm);
+  assert.deepEqual([c.confirm.verb, c.confirm.action, c.confirm.yes], ["action", "cancel", "Cancel current job"]);
+  assert.equal(groupView(sup, "img", { confirm: "gpu:action:nope" })!.hasConfirm, false);
 });
 
 test("API serves template and group data", async () => {

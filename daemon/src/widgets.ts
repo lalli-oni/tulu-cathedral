@@ -40,7 +40,7 @@ const UP: State[] = ["running", "busy", "unhealthy"];
 
 export interface ViewOpts {
   size?: WidgetSize;
-  /** "serviceId:op" waiting for "do it anyway", after the daemon answered needs_confirm. */
+  /** "serviceId:op" (or "serviceId:action:actionId") waiting for "do it anyway", after the daemon answered needs_confirm. */
   confirm?: string;
   /** A short message from the last button press, e.g. "Copied the token". */
   note?: string;
@@ -90,7 +90,7 @@ export function groupView(sup: Supervisor, groupId: string, opts: ViewOpts = {})
     hasMore: !tight && hidden > 0,
     more: hidden > 0 ? `+${hidden} more${size === "medium" ? " (make the widget large to see them)" : ""}` : "",
     hasConfirm: Boolean(confirm),
-    confirm: confirm ?? { text: "", id: "", op: "", yes: "" },
+    confirm: confirm ?? { text: "", id: "", op: "", action: "", verb: "svc", yes: "" },
     hasSecrets: Boolean(secrets),
     secrets: secrets ?? { name: "", rows: [], hasPaste: false, showRows: false },
     hasFlash: Boolean(opts.note),
@@ -134,6 +134,7 @@ function serviceRow(s: Service) {
     detailColor = "attention";
   }
   const button = buttonOf(s);
+  const rowActions = rowActionsOf(s);
   const openUrl = UP.includes(s.state) ? s.def.open_url : undefined;
   return {
     id: s.def.id,
@@ -150,7 +151,17 @@ function serviceRow(s: Service) {
     button: button ?? { title: "", op: "", tooltip: "" },
     hasOpen: Boolean(openUrl),
     openUrl: openUrl ?? "",
+    hasActions: rowActions.length > 0,
+    actions: rowActions,
   };
+}
+
+/** Actions with an `icon` get a button on the row while the service is up, e.g. ComfyUI's "Unload models". */
+function rowActionsOf(s: Service) {
+  if (!UP.includes(s.state)) return [];
+  return (s.def.actions ?? [])
+    .filter((a) => a.icon)
+    .map((a) => ({ id: s.def.id, action: a.id, title: a.icon!, tooltip: a.label }));
 }
 
 function buttonOf(s: Service) {
@@ -184,13 +195,19 @@ function secretsOf(svc: Service | undefined, size: WidgetSize) {
 
 function confirmOf(sup: Supervisor, groupId: string, pending?: string) {
   if (!pending) return undefined;
-  const [id, op] = pending.split(":");
+  const [id, op, actionId] = pending.split(":");
   const svc = id ? sup.get(id) : undefined;
   if (!svc || svc.def.group !== groupId || !op) return undefined;
+  // "id:action:actionId", for actions marked `confirm`.
+  if (op === "action") {
+    const a = svc.def.actions?.find((x) => x.id === actionId);
+    if (!a || !UP.includes(svc.state)) return undefined;
+    return { text: `${a.label} on ${svc.def.name}?`, id, op, action: a.id, verb: "action", yes: a.label };
+  }
   // Only ask while it's still busy; otherwise the plain button works again.
   if (svc.state !== "busy") return undefined;
   const verb = op === "restart" ? "Restart" : op === "stop" ? "Stop" : op;
-  return { text: `${svc.def.name} is in the middle of a job. ${verb} anyway?`, id, op, yes: `${verb} anyway` };
+  return { text: `${svc.def.name} is in the middle of a job. ${verb} anyway?`, id, op, action: "", verb: "svc", yes: `${verb} anyway` };
 }
 
 function hostOf(url: string) {

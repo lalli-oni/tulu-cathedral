@@ -32,10 +32,16 @@ internal sealed class Daemon
     }
 
     /// <summary>start, stop or restart a service.</summary>
-    public async Task<PostResult> Control(string id, string op, bool force)
+    public Task<PostResult> Control(string id, string op, bool force) =>
+        Post($"services/{Uri.EscapeDataString(id)}/{Uri.EscapeDataString(op)}{(force ? "?force=1" : "")}");
+
+    /// <summary>Run one of a service's actions from services.yaml.</summary>
+    public Task<PostResult> Action(string id, string action, bool force) =>
+        Post($"services/{Uri.EscapeDataString(id)}/actions/{Uri.EscapeDataString(action)}{(force ? "?force=1" : "")}");
+
+    private async Task<PostResult> Post(string path)
     {
-        using var req = new HttpRequestMessage(HttpMethod.Post,
-            $"services/{Uri.EscapeDataString(id)}/{Uri.EscapeDataString(op)}{(force ? "?force=1" : "")}");
+        using var req = new HttpRequestMessage(HttpMethod.Post, path);
         req.Headers.Add("X-Tulu-Daemon", "1");
         try
         {
@@ -47,8 +53,10 @@ internal sealed class Daemon
                 using var doc = JsonDocument.Parse(body);
                 var root = doc.RootElement;
                 var confirm = root.TryGetProperty("needs_confirm", out var nc) && nc.ValueKind == JsonValueKind.True;
-                var error = root.TryGetProperty("error", out var e) ? e.GetString() : null;
-                return new(res.StatusCode, confirm, error);
+                // Failed actions answer { ok: false, output } instead of { error }.
+                var error = root.TryGetProperty("error", out var e) ? e.GetString()
+                    : root.TryGetProperty("output", out var o) ? o.GetString() : null;
+                return new(res.StatusCode, confirm, string.IsNullOrWhiteSpace(error) ? $"HTTP {(int)res.StatusCode}" : error);
             }
             catch (JsonException)
             {

@@ -67,6 +67,6 @@ Then press **Win+W**, click **+**, and add the tulu widgets. Reinstalling remove
 ## Not in v1
 
 - The Household Familiar's "Restocked" button (needs an API in the Familiar first).
-- Custom actions from `services.yaml` (Cancel current job, Run wallpaper now, Telegram test). The daemon already supports them; they need a row of buttons in the large size.
+- Most custom actions from `services.yaml` (Cancel current job, Run wallpaper now, Telegram test). An action with an `icon` already gets a button on its service's row (ComfyUI's ⏏ Unload models); the rest need a row of buttons in the large size.
 - Lock screen: the small size is read-only on purpose, but it hasn't been checked on the 25H2 lock screen yet.
 - A lil tulu look. The icon is a placeholder chibi; the colors are the board's own.

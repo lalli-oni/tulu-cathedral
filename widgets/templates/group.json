@@ -66,7 +66,7 @@
             {
               "type": "ActionSet",
               "actions": [
-                { "type": "Action.Execute", "title": "${confirm.yes}", "verb": "svc", "style": "destructive", "data": { "id": "${confirm.id}", "op": "${confirm.op}", "force": true } },
+                { "type": "Action.Execute", "title": "${confirm.yes}", "verb": "${confirm.verb}", "style": "destructive", "data": { "id": "${confirm.id}", "op": "${confirm.op}", "action": "${confirm.action}", "force": true } },
                 { "type": "Action.Execute", "title": "Cancel", "verb": "dismiss" }
               ]
             }
@@ -100,6 +100,13 @@
                   "verticalContentAlignment": "Center",
                   "$when": "${hasReport}",
                   "items": [ { "type": "ActionSet", "actions": [ { "type": "Action.Execute", "title": "⧉", "tooltip": "Copy the error report for Claude", "verb": "report", "data": { "id": "${id}" } } ] } ]
+                },
+                {
+                  "type": "Column",
+                  "width": "auto",
+                  "verticalContentAlignment": "Center",
+                  "$when": "${hasActions}",
+                  "items": [ { "type": "ActionSet", "actions": [ { "type": "Action.Execute", "$data": "${actions}", "title": "${title}", "tooltip": "${tooltip}", "verb": "action", "data": { "id": "${id}", "action": "${action}" } } ] } ]
                 },
                 {
                   "type": "Column",

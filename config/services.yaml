@@ -65,6 +65,11 @@ services:
         http: http://127.0.0.1:8188/system_stats
         format: "{system.ram_free|gib} of {system.ram_total|gib} GiB"
     actions:
+      - id: unload-models
+        label: Unload models
+        icon: "⏏"                 # a button on the ComfyUI row of the widget
+        # Frees RAM and VRAM without stopping ComfyUI; the next run loads its models again.
+        call: { http: 'POST http://127.0.0.1:8188/free {"unload_models": true, "free_memory": true}' }
       - id: cancel-run
         label: Cancel current job
         confirm: true
