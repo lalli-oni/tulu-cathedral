@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { createInterface } from "node:readline";
 import type { ActionDef, Call, Config, ServiceDef } from "./config.ts";
 import { checkHealth, getPath, httpCall, readStatus, runCall, type HealthResult } from "./checks.ts";
+import { missingFolderMessage } from "./folders.ts";
 import { LogFile } from "./logs.ts";
 import { alive, killTree, pidOnPort, runOnce, sleep, spawnLong } from "./proc.ts";
 
@@ -113,7 +114,7 @@ export class Service {
     this.lastError = undefined;
     try {
       // Node reports a missing cwd as "spawn <runner> ENOENT", which points at the wrong thing.
-      if (this.def.cwd && !existsSync(this.def.cwd)) throw new Error(`folder not found: ${this.def.cwd}`);
+      if (this.def.cwd && !existsSync(this.def.cwd)) throw new Error(missingFolderMessage(this.def.cwd));
       if ("run" in this.def.start) this.spawn(this.def.start.run);
       else {
         this.log.write(`start: ${this.def.start.exec}`);
@@ -266,6 +267,29 @@ export class Service {
       has_secrets: [...secretKeys].some((k) => this.captured[k]),
       actions: (d.actions ?? []).map((a) => ({ id: a.id, label: a.label, confirm: a.confirm ?? false })),
     };
+  }
+
+  /**
+   * Plain text for pasting into a chat with Claude when something's wrong: the full error,
+   * what the daemon tried to run, and the last log lines. Secret captures are left out.
+   */
+  report(lines = 30) {
+    const d = this.def;
+    const start = !d.start ? "(none)" : "run" in d.start ? d.start.run : d.start.exec;
+    const out = [
+      `tulu daemon report: ${d.name} (${d.id})`,
+      `time: ${new Date().toISOString()}`,
+      `state: ${this.state}`,
+      `error: ${this.lastError ?? "(none)"}`,
+      `runner: ${d.runner ?? "(none)"}`,
+      `cwd: ${d.cwd ?? "(daemon's)"}`,
+      `start: ${start}`,
+      `health: ${d.health ? JSON.stringify(d.health) : "(none)"}`,
+    ];
+    // Services that print secrets (the tunnel) set no_log, so their output never reaches the tail.
+    const tail = this.log.tail.slice(-lines);
+    out.push("", `last ${tail.length} log lines (${this.log.path}):`, ...tail);
+    return out.join("\n");
   }
 
   /** Captured secret values. Only from memory and only while the process runs. */

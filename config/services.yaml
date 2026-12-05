@@ -26,7 +26,6 @@ groups:
     widget: { headline: comfyui.queue, facts: [comfyui.vram], secrets: imagegen-tunnel }
   - id: theater
     name: Tulu's Theater
-    widget: { note: "On hold until Theater's pending PRs merge" }
   - id: familiar
     name: The Household Familiar
     widget:
@@ -139,12 +138,12 @@ services:
     description: Shared series and movie tracker.
     runner: powershell
     # Runs the server directly, so the POSIX `NODE_ENV=...` in `npm start` doesn't matter.
-    # Run `npm run build` in C:\dev\tulus-teater after code changes, or only the API answers.
-    cwd: 'C:\dev\tulus-teater\apps\server'
+    # Run `npm run build` in C:\dev\tulus-theater after code changes, or only the API answers.
+    cwd: 'C:\dev\tulus-theater\apps\server'
     env: { NODE_ENV: production }
     start: { run: "npx tsx src/index.ts" }
     stop: { kill_port: 3000 }
-    autostart: false              # on hold until Theater's pending PRs merge; set back to true then
+    autostart: true
     ports: [3000]
     open_url: http://127.0.0.1:3000/
     health: { http: "http://127.0.0.1:3000/api/health", expect_json: { ok: true } }

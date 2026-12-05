@@ -75,6 +75,7 @@ async function route(sup: Supervisor, req: IncomingMessage, res: ServerResponse)
   if (req.method === "GET") {
     if (!verb) return send(res, 200, svc.snapshot());
     if (verb === "logs") return send(res, 200, { lines: svc.log.tail.slice(-Number(url.searchParams.get("n") ?? 100)) });
+    if (verb === "report") return send(res, 200, { text: svc.report(Number(url.searchParams.get("n") ?? 30)) });
     if (verb === "secrets") return send(res, 200, { secrets: svc.secrets() });
     return send(res, 404, { error: "not found" });
   }

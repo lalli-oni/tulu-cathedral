@@ -139,6 +139,8 @@ test("crash shows the error; confirm only while busy", () => {
   const v = groupView(sup, "img", { confirm: "gpu:stop" })!;
   assert.equal(v.services[0]!.detailColor, "attention");
   assert.match(v.services[0]!.detail, /password is required/);
+  assert.ok(v.services[0]!.hasReport);
+  assert.ok(!v.services[1]!.hasReport);
   assert.equal(v.services[0]!.button.op, "start");
   assert.equal(v.hasConfirm, false);
 
@@ -165,6 +167,10 @@ test("API serves template and group data", async () => {
     assert.equal(body.title, "imagegen");
     assert.equal(body.flash.text, "Copied");
     assert.equal((await fetch(`${base}/nope`)).status, 404);
+
+    sup.get("gpu")!.lastError = "folder not found: C:\\dev\\x";
+    const r = await fetch(`http://127.0.0.1:${port}/api/services/gpu/report`);
+    assert.match((await r.json()).text, /error: folder not found: C:\\dev\\x/);
   } finally {
     server.close();
   }

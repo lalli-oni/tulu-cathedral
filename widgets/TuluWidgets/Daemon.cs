@@ -76,6 +76,15 @@ internal sealed class Daemon
         return (null, null);
     }
 
+    /// <summary>A plain-text report on one service (full error, command, last log lines) for pasting to Claude.</summary>
+    public async Task<string?> GetReport(string id)
+    {
+        var body = await GetString($"services/{Uri.EscapeDataString(id)}/report");
+        if (body == null) return null;
+        using var doc = JsonDocument.Parse(body);
+        return doc.RootElement.TryGetProperty("text", out var t) ? t.GetString() : null;
+    }
+
     private async Task<string?> GetString(string path)
     {
         try

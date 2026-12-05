@@ -1,6 +1,6 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, existsSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AddressInfo } from "node:net";
@@ -97,6 +97,19 @@ test("a missing working folder gives a clear error", async () => {
   const sup = makeSup([svc(47107, { cwd: join(tmp, "nope") })]);
   sups.push(sup);
   await assert.rejects(sup.get("fake-47107")!.start(), /folder not found/);
+});
+
+test("a misspelled folder names the near miss", async () => {
+  mkdirSync(join(tmp, "tulus-theater", "apps", "server"), { recursive: true });
+  const sup = makeSup([svc(47108, { cwd: join(tmp, "tulus-teater", "apps", "server") })]);
+  sups.push(sup);
+  const service = sup.get("fake-47108")!;
+  await assert.rejects(service.start(), /has no "tulus-teater"\. Did you mean "tulus-theater"\?/);
+  assert.equal(service.state, "crashed");
+  const report = service.report();
+  assert.match(report, /state: crashed/);
+  assert.match(report, /error: folder not found: .*tulus-teater/);
+  assert.match(report, /start failed: folder not found/);
 });
 
 test("restarts a crashed autostart service", async () => {

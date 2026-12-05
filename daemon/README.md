@@ -51,6 +51,7 @@ GETs need nothing. POSTs need the header `X-Tulu-Daemon: 1`.
 | `GET /api/services` | `{ groups, services }` with each service's state, statuses, actions |
 | `GET /api/services/:id` | one service |
 | `GET /api/services/:id/logs?n=100` | recent output |
+| `GET /api/services/:id/report?n=30` | plain-text report for pasting to Claude: full error, cwd, start command, last log lines (the widgets' ⧉ button on a crashed row copies this) |
 | `GET /api/services/:id/secrets` | captured secrets, e.g. the tunnel token |
 | `POST /api/services/:id/start` | |
 | `POST /api/services/:id/stop[?force=1]` | 409 `{ needs_confirm: true }` while busy |
