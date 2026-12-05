@@ -26,7 +26,6 @@ groups:
     widget: { headline: comfyui.queue, facts: [comfyui.vram], secrets: imagegen-tunnel }
   - id: theater
     name: Tulu's Theater
-    widget: { note: "On hold until Theater's pending PRs merge" }
   - id: familiar
     name: The Household Familiar
     widget:
@@ -144,7 +143,7 @@ services:
     env: { NODE_ENV: production }
     start: { run: "npx tsx src/index.ts" }
     stop: { kill_port: 3000 }
-    autostart: false              # on hold until Theater's pending PRs merge; set back to true then
+    autostart: true
     ports: [3000]
     open_url: http://127.0.0.1:3000/
     health: { http: "http://127.0.0.1:3000/api/health", expect_json: { ok: true } }
