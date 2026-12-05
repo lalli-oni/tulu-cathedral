@@ -58,7 +58,7 @@ GETs need nothing. POSTs need the header `X-Tulu-Daemon: 1`.
 | `POST /api/services/:id/restart[?force=1]` | |
 | `POST /api/services/:id/actions/:action[?force=1]` | 409 for actions marked `confirm` |
 | `GET /api/widgets/template` | the widgets' Adaptive Card template, read from `widgets/templates/group.json` on each request |
-| `GET /api/widgets/:group?size=small\|medium\|large` | one widget's card data. Also `confirm=id:op`, `note=`, `noteColor=` (set by the widget provider) |
+| `GET /api/widgets/:group?size=small\|medium\|large` | one widget's card data. Also `confirm=id:op` (or `id:action:actionId`), `note=`, `noteColor=` (set by the widget provider) |
 
 States: `stopped`, `starting`, `running`, `busy`, `unhealthy`, `stopping`, `crashed`, `unknown`, and `task` for things with nothing to start (the daily wallpaper).
 
@@ -93,6 +93,7 @@ services:
       - { key: s, label: Schedule, exec: "some command" }   # or `path: a.b` instead of format
     actions:
       - { id: backup, label: Back up, confirm: false, call: { http: "POST http://..." } }
+      - { id: unload, label: Unload models, icon: "⏏", call: { http: 'POST http://... {"a": true}' } }  # icon: a button on the widget row while it's up
       - { id: two-step, label: Cancel, call: [ { http: "POST http://a" }, { exec: "..." } ] }
     capture:                          # values parsed from output (first regex group)
       - { key: token, label: Token, regex: 'Token\W+(\S+)', secret: true }

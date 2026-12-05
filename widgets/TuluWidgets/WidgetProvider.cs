@@ -141,6 +141,19 @@ public sealed class WidgetProvider : IWidgetProvider, IWidgetProviderErrors
                     Log.Write($"{op} {id}{(force ? " (force)" : "")}: {(int)r.Status} {r.Error}");
                     break;
                 }
+                case "action" when id != null:
+                {
+                    // A service action from services.yaml, e.g. ComfyUI's "Unload models".
+                    var action = d["action"]?.GetValue<string>() ?? "";
+                    var force = d["force"]?.GetValue<bool>() ?? false;
+                    s.Confirm = null;
+                    var r = await daemon.Action(id, action, force);
+                    if (r.NeedsConfirm) s.Confirm = $"{id}:action:{action}";
+                    else if (r.Error != null) SetNote(s, $"Didn't work: {(r.Error.Length > 200 ? r.Error[..200] + "…" : r.Error)}", "attention");
+                    else SetNote(s, "Done", "good");
+                    Log.Write($"action {id}/{action}{(force ? " (force)" : "")}: {(int)r.Status} {r.Error}");
+                    break;
+                }
                 case "dismiss":
                     s.Confirm = null;
                     break;

@@ -40,6 +40,8 @@ export interface ActionDef {
   id: string;
   label: string;
   confirm?: boolean;
+  /** Shown as a small button with this symbol on the service's widget row while the service is up. */
+  icon?: string;
   /** One call, or several run in order (stops at the first failure). */
   call: Call | Call[];
 }
