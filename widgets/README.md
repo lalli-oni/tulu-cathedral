@@ -34,6 +34,10 @@ Widgets don't scroll, so if a card gets cut off, lower `TOP_N` in `daemon/src/wi
 
 The tunnel URL and token never go into card data (the token shows as `••••••••`). On Copy, the provider fetches it from `/api/services/:id/secrets`, pipes it to `clip.exe` and forgets it.
 
+### Errors
+
+When a service has crashed or stopped responding, its row shows the full error (wrapped, not cut off) and a ⧉ button. Widget text can't be selected, so ⧉ copies a plain-text report from `/api/services/:id/report` (error, folder, start command, last 30 log lines) to paste to Claude. The button needs the provider from this change or later; the wrapped error only needs a daemon restart.
+
 ## Install on tulu
 
 Needs the tulu daemon running (see [daemon/README.md](../daemon/README.md)).

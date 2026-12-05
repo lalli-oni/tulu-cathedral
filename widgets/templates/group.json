@@ -90,8 +90,16 @@
                   "items": [
                     { "type": "TextBlock", "text": "${name}", "weight": "Bolder", "size": "Small" },
                     { "type": "TextBlock", "text": "${stateLabel}", "isSubtle": true, "size": "Small", "spacing": "None", "$when": "${!hasDetail}" },
-                    { "type": "TextBlock", "text": "${stateLabel} · ${detail}", "color": "${detailColor}", "size": "Small", "spacing": "None", "$when": "${hasDetail}" }
+                    { "type": "TextBlock", "text": "${stateLabel}", "color": "${detailColor}", "size": "Small", "spacing": "None", "$when": "${hasDetail}" },
+                    { "type": "TextBlock", "text": "${detail}", "color": "${detailColor}", "size": "Small", "spacing": "None", "wrap": true, "$when": "${hasDetail}" }
                   ]
+                },
+                {
+                  "type": "Column",
+                  "width": "auto",
+                  "verticalContentAlignment": "Center",
+                  "$when": "${hasReport}",
+                  "items": [ { "type": "ActionSet", "actions": [ { "type": "Action.Execute", "title": "⧉", "tooltip": "Copy the error report for Claude", "verb": "report", "data": { "id": "${id}" } } ] } ]
                 },
                 {
                   "type": "Column",

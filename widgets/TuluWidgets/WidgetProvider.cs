@@ -144,6 +144,15 @@ public sealed class WidgetProvider : IWidgetProvider, IWidgetProviderErrors
                 case "dismiss":
                     s.Confirm = null;
                     break;
+                case "report" when id != null:
+                {
+                    // Widget text can't be selected, so this is how an error gets to Claude.
+                    var text = await daemon.GetReport(id);
+                    if (text == null) SetNote(s, "Couldn't get the report from the tulu daemon", "attention");
+                    else if (await Clipboard.SetText(text)) SetNote(s, "Copied the error report. Paste it to Claude.", "good");
+                    else SetNote(s, "Couldn't reach the clipboard", "attention");
+                    break;
+                }
                 case "copy" when id != null:
                 {
                     var key = d["key"]?.GetValue<string>() ?? "";

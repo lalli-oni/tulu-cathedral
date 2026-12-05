@@ -129,7 +129,8 @@ function serviceRow(s: Service) {
   let detail = "";
   let detailColor: Color = "default";
   if ((s.state === "crashed" || s.state === "unhealthy") && s.lastError) {
-    detail = short(s.lastError, 80);
+    // Shown in full on its own wrapping line; the copy button carries the whole report.
+    detail = short(s.lastError, 400);
     detailColor = "attention";
   }
   const button = buttonOf(s);
@@ -143,6 +144,8 @@ function serviceRow(s: Service) {
     hasDetail: Boolean(detail),
     detail,
     detailColor,
+    /** The provider fetches GET /api/services/:id/report and puts it on the clipboard. */
+    hasReport: Boolean(detail),
     hasButton: Boolean(button),
     button: button ?? { title: "", op: "", tooltip: "" },
     hasOpen: Boolean(openUrl),
