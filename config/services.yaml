@@ -139,8 +139,8 @@ services:
     description: Shared series and movie tracker.
     runner: powershell
     # Runs the server directly, so the POSIX `NODE_ENV=...` in `npm start` doesn't matter.
-    # Run `npm run build` in C:\dev\tulus-teater after code changes, or only the API answers.
-    cwd: 'C:\dev\tulus-teater\apps\server'
+    # Run `npm run build` in C:\dev\tulus-theater after code changes, or only the API answers.
+    cwd: 'C:\dev\tulus-theater\apps\server'
     env: { NODE_ENV: production }
     start: { run: "npx tsx src/index.ts" }
     stop: { kill_port: 3000 }
