@@ -85,17 +85,35 @@ internal sealed class Daemon
         return doc.RootElement.TryGetProperty("text", out var t) ? t.GetString() : null;
     }
 
+    /// <summary>Why the last failed GET failed, for the "daemon isn't answering" log line.</summary>
+    public string? LastError { get; private set; }
+
     private async Task<string?> GetString(string path)
     {
-        try
+        var started = DateTime.UtcNow;
+        // One retry: a pooled keep-alive connection the daemon just closed fails on first use.
+        for (var attempt = 1; ; attempt++)
         {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(4));
-            using var res = await http.GetAsync(path, cts.Token);
-            return res.IsSuccessStatusCode ? await res.Content.ReadAsStringAsync(cts.Token) : null;
-        }
-        catch
-        {
-            return null;
+            try
+            {
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+                using var res = await http.GetAsync(path, cts.Token);
+                if (res.IsSuccessStatusCode) return await res.Content.ReadAsStringAsync(cts.Token);
+                LastError = $"GET {Short(path)}: HTTP {(int)res.StatusCode}";
+                return null;
+            }
+            catch (HttpRequestException) when (attempt == 1)
+            {
+                continue;
+            }
+            catch (Exception e)
+            {
+                var ms = (int)(DateTime.UtcNow - started).TotalMilliseconds;
+                LastError = $"GET {Short(path)}: {(e is TaskCanceledException ? "timed out" : $"{e.GetType().Name}: {e.Message}")} after {ms} ms (attempt {attempt})";
+                return null;
+            }
         }
     }
+
+    private static string Short(string path) => path.Split('?')[0];
 }

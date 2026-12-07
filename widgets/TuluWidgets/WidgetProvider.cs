@@ -32,6 +32,11 @@ public sealed class WidgetProvider : IWidgetProvider, IWidgetProviderErrors
 
     private static readonly TimeSpan PollEvery = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan NoteFor = TimeSpan.FromSeconds(20);
+    /// <summary>
+    /// Failed refreshes in a row before the card says the daemon isn't running (about 15 s at the 5 s poll).
+    /// One slow answer, e.g. while ComfyUI shuts down, shouldn't look like the daemon died.
+    /// </summary>
+    private const int DownAfter = 3;
 
     private sealed class State(string id, string group)
     {
@@ -44,6 +49,8 @@ public sealed class WidgetProvider : IWidgetProvider, IWidgetProviderErrors
         public string? NoteColor;
         public DateTime NoteUntil;
         public string? SentTemplate;
+        /// <summary>Failed refreshes in a row; the card keeps its last data until there are enough of them.</summary>
+        public int Failures;
         public readonly SemaphoreSlim Gate = new(1, 1);
     }
 
@@ -200,8 +207,22 @@ public sealed class WidgetProvider : IWidgetProvider, IWidgetProviderErrors
             if (s.Note != null && DateTime.UtcNow > s.NoteUntil) s.Note = s.NoteColor = null;
             var size = s.Size switch { WidgetSize.Small => "small", WidgetSize.Large => "large", _ => "medium" };
 
-            var template = await daemon.GetTemplate() ?? fallbackTemplate;
-            var data = await daemon.GetView(s.Group, size, s.Confirm, s.Note, s.NoteColor) ?? DaemonDown(s, size);
+            var template = await daemon.GetTemplate();
+            var data = template == null ? null : await daemon.GetView(s.Group, size, s.Confirm, s.Note, s.NoteColor);
+            if (template == null || data == null)
+            {
+                s.Failures++;
+                if (s.Failures <= DownAfter) Log.Write($"refresh {s.Group}: daemon didn't answer ({s.Failures} in a row): {daemon.LastError}");
+                // Keep showing the last card until the daemon has been silent for a while.
+                if (s.Failures < DownAfter && s.SentTemplate != null) return;
+                template ??= fallbackTemplate;
+                data = DaemonDown(s, size);
+            }
+            else
+            {
+                if (s.Failures > 0) Log.Write($"refresh {s.Group}: daemon answering again after {s.Failures} failed refresh(es)");
+                s.Failures = 0;
+            }
 
             var update = new WidgetUpdateRequestOptions(s.Id) { Data = data, CustomState = s.Group };
             // Resending an unchanged template makes the card flicker.
