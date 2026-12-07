@@ -14,10 +14,20 @@ import { groupView, readTemplate, type ViewOpts } from "./widgets.ts";
  */
 export const CLIENT_HEADER = "x-tulu-daemon";
 
+const SLOW_GET_MS = 2000;
+
 export function startApi(sup: Supervisor, port = sup.cfg.daemon.port): Promise<Server> {
   const allowedHosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
 
   const server = createServer(async (req, res) => {
+    // Widgets give up on a GET after 4 s and show "daemon isn't running"; log the slow ones.
+    const started = Date.now();
+    if (req.method === "GET") {
+      res.on("finish", () => {
+        const ms = Date.now() - started;
+        if (ms > SLOW_GET_MS) sup.log.write(`slow request: GET ${(req.url ?? "").split("?")[0]} took ${ms} ms`);
+      });
+    }
     try {
       if (!allowedHosts.has(req.headers.host ?? "")) return send(res, 403, { error: "bad host" });
       if (req.method === "OPTIONS") return send(res, 405, { error: "no CORS" });
