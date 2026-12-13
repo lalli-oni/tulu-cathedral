@@ -17,7 +17,11 @@ Widgets board ──COM──> TuluWidgets.exe ──HTTP──> tulu daemon (12
 
 - **`templates/group.json`**: the Adaptive Card template, shared by every widget. The daemon reads it on every request, so **edit it and the widgets pick it up within 5 seconds**, no rebuild. Paste it with sample data into the [Adaptive Cards Designer](https://adaptivecards.io/designer/) to iterate.
 - **`../daemon/src/widgets.ts`**: what each card shows (headline, rows, buttons, top-N per size). TypeScript, tested with `npm test` in `daemon/`. Restart the daemon after changing it.
-- **`TuluWidgets/`**: the C# widget provider. It forwards size changes and button presses and polls the daemon every 5 s while a widget is visible. You only rebuild it when this layer changes. If the daemon is down, it shows a "daemon isn't running" card from a packaged copy of the template.
+- **`TuluWidgets/`**: the C# widget provider. It forwards size changes and button presses and polls the daemon every 5 s while a widget is visible, or every second for 20 s after a button press, while a service is starting or stopping, and while the daemon isn't answering. You only rebuild it when this layer changes. When the daemon doesn't answer, the card tells the cases apart:
+  - **nothing listening on the port**: "The tulu daemon isn't running." right away
+  - **timeout or error**: the last card stays up with a warning line ("isn't answering (no answer within 4 s). Showing what it said at 18:37:52."). After 60 s it becomes an "isn't answering" card with the reason.
+
+  Every failure and recovery is logged to `widgets.log`. If the daemon has never answered, the card comes from a packaged copy of the template.
 - Per group, `widget:` in `services.yaml` picks the headline status, "Label: value" lines above it (`top`, e.g. the Familiar's level) and below it (`facts`, e.g. VRAM, active quests), and the service with copy buttons. Service rows only show the service's own state, with ↗ (open, for running web apps) and ▶/■ (start/stop) buttons; hovering shows what they do.
 
 ### Sizes

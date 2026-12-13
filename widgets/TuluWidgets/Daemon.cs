@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 using System.Text.Json;
 
 namespace TuluWidgets;
@@ -18,17 +19,17 @@ internal sealed class Daemon
 
     public record PostResult(HttpStatusCode Status, bool NeedsConfirm, string? Error);
 
-    /// <summary>The Adaptive Card template, or null when the daemon can't be reached.</summary>
-    public Task<string?> GetTemplate() => GetString("widgets/template");
+    /// <summary>The Adaptive Card template.</summary>
+    public Task<Fetched> GetTemplate() => Get("widgets/template");
 
-    /// <summary>One group's card data, or null when the daemon can't be reached.</summary>
-    public Task<string?> GetView(string group, string size, string? confirm, string? note, string? noteColor)
+    /// <summary>One group's card data.</summary>
+    public Task<Fetched> GetView(string group, string size, string? confirm, string? note, string? noteColor)
     {
         var q = new List<string> { $"size={size}" };
         if (confirm != null) q.Add($"confirm={Uri.EscapeDataString(confirm)}");
         if (note != null) q.Add($"note={Uri.EscapeDataString(note)}");
         if (noteColor != null) q.Add($"noteColor={noteColor}");
-        return GetString($"widgets/{Uri.EscapeDataString(group)}?{string.Join('&', q)}");
+        return Get($"widgets/{Uri.EscapeDataString(group)}?{string.Join('&', q)}");
     }
 
     /// <summary>start, stop or restart a service.</summary>
@@ -85,12 +86,18 @@ internal sealed class Daemon
         return doc.RootElement.TryGetProperty("text", out var t) ? t.GetString() : null;
     }
 
-    /// <summary>Why the last failed GET failed, for the "daemon isn't answering" log line.</summary>
-    public string? LastError { get; private set; }
+    /// <summary>Why a GET failed. Refused means nothing listens on the port: the daemon isn't running.</summary>
+    public enum Problem { None, Refused, Timeout, HttpError, Other }
 
-    private async Task<string?> GetString(string path)
+    /// <summary>A GET's body, or why there isn't one: a short Reason for the card and a longer Detail for widgets.log.</summary>
+    public record Fetched(string? Body, Problem Problem = Problem.None, string Reason = "", string Detail = "");
+
+    private async Task<Fetched> Get(string path)
     {
         var started = DateTime.UtcNow;
+        Fetched Fail(Problem kind, string reason, int attempt) =>
+            new(null, kind, reason, $"GET {path.Split('?')[0]}: {kind}, {reason} ({(int)(DateTime.UtcNow - started).TotalMilliseconds} ms, attempt {attempt})");
+
         // One retry: a pooled keep-alive connection the daemon just closed fails on first use.
         for (var attempt = 1; ; attempt++)
         {
@@ -98,22 +105,27 @@ internal sealed class Daemon
             {
                 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(4));
                 using var res = await http.GetAsync(path, cts.Token);
-                if (res.IsSuccessStatusCode) return await res.Content.ReadAsStringAsync(cts.Token);
-                LastError = $"GET {Short(path)}: HTTP {(int)res.StatusCode}";
-                return null;
+                if (res.IsSuccessStatusCode) return new(await res.Content.ReadAsStringAsync(cts.Token));
+                return Fail(Problem.HttpError, $"HTTP {(int)res.StatusCode}", attempt);
             }
             catch (HttpRequestException) when (attempt == 1)
             {
                 continue;
             }
+            catch (HttpRequestException e) when (e.InnerException is SocketException { SocketErrorCode: SocketError.ConnectionRefused })
+            {
+                return Fail(Problem.Refused, $"nothing is listening on port {Port}", attempt);
+            }
+            catch (TaskCanceledException)
+            {
+                return Fail(Problem.Timeout, "no answer within 4 s", attempt);
+            }
             catch (Exception e)
             {
-                var ms = (int)(DateTime.UtcNow - started).TotalMilliseconds;
-                LastError = $"GET {Short(path)}: {(e is TaskCanceledException ? "timed out" : $"{e.GetType().Name}: {e.Message}")} after {ms} ms (attempt {attempt})";
-                return null;
+                return Fail(Problem.Other, e.Message, attempt);
             }
         }
     }
 
-    private static string Short(string path) => path.Split('?')[0];
+    private async Task<string?> GetString(string path) => (await Get(path)).Body;
 }

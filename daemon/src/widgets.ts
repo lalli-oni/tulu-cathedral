@@ -74,6 +74,11 @@ export function groupView(sup: Supervisor, groupId: string, opts: ViewOpts = {})
 
   return {
     daemonUp: true,
+    // The provider polls every second while this is true, so starting/stopping shows quickly.
+    settling: all.some((s) => s.state === "starting" || s.state === "stopping"),
+    // Set by the provider on the last card it got when the daemon stops answering.
+    hasProblem: false,
+    problem: "",
     size,
     isSmall: size === "small",
     title: group.name,

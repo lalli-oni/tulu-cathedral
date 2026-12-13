@@ -31,12 +31,15 @@ public sealed class WidgetProvider : IWidgetProvider, IWidgetProviderErrors
     };
 
     private static readonly TimeSpan PollEvery = TimeSpan.FromSeconds(5);
-    private static readonly TimeSpan NoteFor = TimeSpan.FromSeconds(20);
     /// <summary>
-    /// Failed refreshes in a row before the card says the daemon isn't running (about 15 s at the 5 s poll).
-    /// One slow answer, e.g. while ComfyUI shuts down, shouldn't look like the daemon died.
+    /// Faster polling while something changes: a button was just pressed, a service is starting or
+    /// stopping, or the daemon didn't answer the last time.
     /// </summary>
-    private const int DownAfter = 3;
+    private static readonly TimeSpan FastPollEvery = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan FastAfterPress = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan NoteFor = TimeSpan.FromSeconds(20);
+    /// <summary>How long the daemon may time out before the card stops showing its last data.</summary>
+    private static readonly TimeSpan StaleFor = TimeSpan.FromSeconds(60);
 
     private sealed class State(string id, string group)
     {
@@ -49,8 +52,13 @@ public sealed class WidgetProvider : IWidgetProvider, IWidgetProviderErrors
         public string? NoteColor;
         public DateTime NoteUntil;
         public string? SentTemplate;
-        /// <summary>Failed refreshes in a row; the card keeps its last data until there are enough of them.</summary>
-        public int Failures;
+        /// <summary>The last data the daemon sent, shown with a warning while it doesn't answer.</summary>
+        public string? LastData;
+        public DateTime LastDataAt;
+        /// <summary>When the daemon stopped answering, or null while it answers.</summary>
+        public DateTime? FailingSince;
+        public DateTime NextDue;
+        public DateTime FastUntil;
         public readonly SemaphoreSlim Gate = new(1, 1);
     }
 
@@ -71,7 +79,8 @@ public sealed class WidgetProvider : IWidgetProvider, IWidgetProviderErrors
         }
         Log.Write($"provider up, {widgets.Count} existing widget(s)");
 
-        timer = new Timer(_ => RefreshActive(), null, TimeSpan.FromSeconds(1), PollEvery);
+        // Ticks every second; each widget decides whether it's due (see Refresh).
+        timer = new Timer(_ => RefreshActive(), null, TimeSpan.FromSeconds(1), FastPollEvery);
     }
 
     // ---------------------------------------------------------------- IWidgetProvider
@@ -138,6 +147,7 @@ public sealed class WidgetProvider : IWidgetProvider, IWidgetProviderErrors
                     var op = d["op"]?.GetValue<string>() ?? "";
                     var force = d["force"]?.GetValue<bool>() ?? false;
                     s.Confirm = null;
+                    s.FastUntil = DateTime.UtcNow + FastAfterPress;
                     // start can block for a minute or two; show the "Starting…" state meanwhile.
                     var call = daemon.Control(id, op, force);
                     await Task.Delay(300);
@@ -193,8 +203,9 @@ public sealed class WidgetProvider : IWidgetProvider, IWidgetProviderErrors
 
     private void RefreshActive()
     {
+        var now = DateTime.UtcNow;
         foreach (var s in widgets.Values)
-            if (s.Active) _ = Refresh(s, skipIfBusy: true);
+            if (s.Active && now >= s.NextDue) _ = Refresh(s, skipIfBusy: true);
     }
 
     /// <param name="skipIfBusy">The timer skips a tick when a refresh is already running; everything else waits its turn.</param>
@@ -207,22 +218,32 @@ public sealed class WidgetProvider : IWidgetProvider, IWidgetProviderErrors
             if (s.Note != null && DateTime.UtcNow > s.NoteUntil) s.Note = s.NoteColor = null;
             var size = s.Size switch { WidgetSize.Small => "small", WidgetSize.Large => "large", _ => "medium" };
 
-            var template = await daemon.GetTemplate();
-            var data = template == null ? null : await daemon.GetView(s.Group, size, s.Confirm, s.Note, s.NoteColor);
-            if (template == null || data == null)
+            var t = await daemon.GetTemplate();
+            var v = t.Body == null ? t : await daemon.GetView(s.Group, size, s.Confirm, s.Note, s.NoteColor);
+            var template = t.Body;
+            var data = v.Body;
+            var now = DateTime.UtcNow;
+            if (data == null || template == null)
             {
-                s.Failures++;
-                if (s.Failures <= DownAfter) Log.Write($"refresh {s.Group}: daemon didn't answer ({s.Failures} in a row): {daemon.LastError}");
-                // Keep showing the last card until the daemon has been silent for a while.
-                if (s.Failures < DownAfter && s.SentTemplate != null) return;
-                template ??= fallbackTemplate;
-                data = DaemonDown(s, size);
+                if (s.FailingSince == null) Log.Write($"refresh {s.Group}: daemon didn't answer: {v.Detail}");
+                s.FailingSince ??= now;
+                template = s.SentTemplate ?? fallbackTemplate;
+                // Refused: nothing listens, so it's down. Timeouts and errors: it's there but struggling,
+                // so keep the last card with a warning for a while instead of calling it down.
+                data = v.Problem != Daemon.Problem.Refused && s.LastData != null && now - s.FailingSince < StaleFor
+                    ? Stale(s, v)
+                    : DaemonDown(s, size, v);
             }
             else
             {
-                if (s.Failures > 0) Log.Write($"refresh {s.Group}: daemon answering again after {s.Failures} failed refresh(es)");
-                s.Failures = 0;
+                if (s.FailingSince != null) Log.Write($"refresh {s.Group}: daemon answering again after {(now - s.FailingSince.Value).TotalSeconds:0} s");
+                s.FailingSince = null;
+                s.LastData = data;
+                s.LastDataAt = now;
             }
+            // A daemon that's been gone a while goes back to the normal pace.
+            var failingFresh = s.FailingSince != null && now - s.FailingSince < StaleFor;
+            s.NextDue = now + (failingFresh || now < s.FastUntil || Settling(data) ? FastPollEvery : PollEvery);
 
             var update = new WidgetUpdateRequestOptions(s.Id) { Data = data, CustomState = s.Group };
             // Resending an unchanged template makes the card flicker.
@@ -240,13 +261,40 @@ public sealed class WidgetProvider : IWidgetProvider, IWidgetProviderErrors
         }
     }
 
-    private static string DaemonDown(State s, string size) => JsonSerializer.Serialize(new
+    /// <summary>The last card the daemon sent, with a warning line on top.</summary>
+    private static string Stale(State s, Daemon.Fetched f)
+    {
+        var data = JsonNode.Parse(s.LastData!)!.AsObject();
+        data["hasProblem"] = true;
+        data["problem"] = $"The tulu daemon isn't answering ({f.Reason}). Showing what it said at {s.LastDataAt.ToLocalTime():HH:mm:ss}.";
+        return data.ToJsonString();
+    }
+
+    /// <summary>True while a service in the card is starting or stopping, so the change shows quickly.</summary>
+    private static bool Settling(string data)
+    {
+        try { return JsonNode.Parse(data)?["settling"]?.GetValue<bool>() ?? false; }
+        catch { return false; }
+    }
+
+    private static string DaemonDown(State s, string size, Daemon.Fetched f) => JsonSerializer.Serialize(new
     {
         daemonUp = false,
         size,
         isSmall = size == "small",
         title = FallbackTitles.GetValueOrDefault(s.Group, s.Group),
-        updated = DateTime.Now.ToString("HH:mm"),
+        downTitle = f.Problem == Daemon.Problem.Refused ? "The tulu daemon isn't running." : "The tulu daemon isn't answering.",
+        downReason = f.Problem switch
+        {
+            Daemon.Problem.Refused => "Nothing is listening on its port.",
+            Daemon.Problem.Timeout => $"It's running but hasn't answered since {s.FailingSince?.ToLocalTime():HH:mm:ss}.",
+            Daemon.Problem.HttpError => $"It answered with an error ({f.Reason}).",
+            _ => $"Couldn't talk to it: {f.Reason}",
+        },
+        downHint = f.Problem == Daemon.Problem.Refused
+            ? "Run npm run daemon:restart in daemon\\, or check %LOCALAPPDATA%\\tulu-daemon\\logs."
+            : "Check daemon.log and widgets.log in %LOCALAPPDATA%\\tulu-daemon\\logs.",
+        updated = DateTime.Now.ToString("HH:mm:ss"),
     });
 
     private State Get(WidgetContext ctx) =>

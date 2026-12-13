@@ -78,6 +78,15 @@ test("medium: headline, top 3 services, buttons by state, more line", () => {
   assert.deepEqual(v.services.map((s) => s.openUrl), ["", "http://127.0.0.1:8191/", ""], "Open only on running web apps");
 });
 
+test("settling while a service starts or stops, so the provider polls faster", () => {
+  const sup = makeSup();
+  for (const s of sup.services.values()) s.state = "running";
+  assert.equal(groupView(sup, "img")!.settling, false);
+  sup.get("gpu")!.state = "stopping";
+  assert.equal(groupView(sup, "img")!.settling, true);
+  assert.equal(groupView(sup, "img")!.hasProblem, false, "only the provider sets the daemon warning");
+});
+
 test("headline: item names, empty text, and the engine being off", async () => {
   const { format } = await import("../src/checks.ts");
   assert.equal(format("{|names}", [{ name: "Milk" }, { item: { name: "Coffee" } }, "Soap"]), "Milk, Coffee, Soap");

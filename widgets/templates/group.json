@@ -7,8 +7,9 @@
       "type": "Container",
       "$when": "${!daemonUp}",
       "items": [
-        { "type": "TextBlock", "text": "The tulu daemon isn't running.", "color": "Attention", "wrap": true },
-        { "type": "TextBlock", "$when": "${!isSmall}", "text": "Run npm run daemon:restart in daemon\\, or check %LOCALAPPDATA%\\tulu-daemon\\logs.", "isSubtle": true, "size": "Small", "wrap": true },
+        { "type": "TextBlock", "text": "${downTitle}", "color": "Attention", "wrap": true },
+        { "type": "TextBlock", "text": "${downReason}", "size": "Small", "wrap": true, "spacing": "None" },
+        { "type": "TextBlock", "$when": "${!isSmall}", "text": "${downHint}", "isSubtle": true, "size": "Small", "wrap": true },
         { "type": "TextBlock", "text": "Checked ${updated}", "isSubtle": true, "size": "Small" }
       ]
     },
@@ -16,6 +17,7 @@
       "type": "Container",
       "$when": "${daemonUp}",
       "items": [
+        { "type": "TextBlock", "$when": "${hasProblem}", "text": "${problem}", "color": "Warning", "size": "Small", "wrap": true },
         {
           "type": "ColumnSet",
           "columns": [
