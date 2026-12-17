@@ -25,6 +25,24 @@ try {
 }
 console.log(`tulu daemon listening on http://127.0.0.1:${cfg.daemon.port}`);
 
+// A blocked event loop makes the API (and so the widgets) look dead while the process lives on.
+// Log any stall so it shows in daemon.log next to whatever the daemon was doing.
+let lastTick = Date.now();
+setInterval(() => {
+  const late = Date.now() - lastTick - 1000;
+  if (late > 2000) sup.log.write(`event loop stalled for ${(late / 1000).toFixed(1)} s`);
+  lastTick = Date.now();
+}, 1000).unref();
+
+// Without these a crash's reason only reaches daemon-console.log.
+process.on("uncaughtException", (e) => {
+  sup.log.write(`crash: ${e.stack ?? e}`);
+  process.exit(1);
+});
+process.on("unhandledRejection", (e) => {
+  sup.log.write(`unhandled rejection: ${(e as Error)?.stack ?? e}`);
+});
+
 if (values["no-autostart"]) {
   await sup.pollAll();
   setInterval(() => sup.pollAll(), (cfg.daemon.poll_seconds ?? 10) * 1000);
