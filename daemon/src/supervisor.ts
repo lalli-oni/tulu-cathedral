@@ -54,9 +54,11 @@ export class Service {
       return;
     }
     const h = await this.checkHealth();
+    // The same check that makes stop() ask first, so the card says "Busy" whenever a stop would be refused.
+    const busy = h === "up" && (await this.isBusy());
     if (this.busyOp) return;
     this.health = h;
-    if (h === "up") this.state = "running";
+    if (h === "up") this.state = busy ? "busy" : "running";
     else if (h === "timeout") this.state = this.def.busy_on_timeout ? "busy" : "unhealthy";
     else if (h === "none") this.state = this.ownedAlive ? "running" : this.def.start ? "stopped" : "unknown";
     else if (this.ownedAlive) this.state = "unhealthy";
@@ -181,18 +183,30 @@ export class Service {
     }, delay);
   }
 
+  private async confirmIfBusy(doing: string, force: boolean) {
+    if (force || !(await this.isBusy())) return;
+    // The widget only shows "Stop anyway?" for a busy service; don't make it wait for the next poll.
+    if (this.state === "running") this.state = "busy";
+    throw new NeedsConfirm(`${this.def.name} is busy. ${doing} it cancels the running job.`);
+  }
+
   async stop(force = false): Promise<void> {
     if (!this.def.start) throw new Error(`${this.def.id} can't be stopped from the daemon`);
     if (this.busyOp) throw new Error(`${this.def.id} is already starting or stopping`);
-    if (!force && (await this.isBusy())) throw new NeedsConfirm(`${this.def.name} is busy. Stopping it cancels the running job.`);
+    await this.confirmIfBusy("Stopping", force);
     this.wanted = false;
     this.busyOp = true;
     this.state = "stopping";
+    this.lastError = undefined;
+    let commandError = "";
     try {
       if (this.def.stop?.exec) {
         this.log.write(`stop: ${this.def.stop.exec}`);
         const r = await runOnce(this.runner, this.def.stop.exec, { cwd: this.def.cwd, env: this.def.env, timeoutMs: 60_000 });
-        if (r.code !== 0) this.log.write(`stop command exited ${r.code}: ${(r.stderr || r.stdout).trim().slice(-300)}`);
+        if (r.code !== 0) {
+          commandError = `stop command ${r.timedOut ? "timed out" : `exited ${r.code}`}: ${(r.stderr || r.stdout).trim().slice(-300)}`;
+          this.log.write(commandError);
+        }
       }
       if (this.child?.pid && this.ownedAlive) await killTree(this.child.pid);
       const port = this.def.stop?.kill_port;
@@ -203,17 +217,22 @@ export class Service {
           await killTree(pid);
         }
       }
-      await this.waitFor("down", 20_000).catch((e) => { this.lastError = (e as Error).message; });
+      await this.waitFor("down", (this.def.stop_timeout_s ?? 20) * 1000);
       this.state = "stopped";
       this.statuses = {};
       this.captured = {};
+    } catch (e) {
+      this.lastError = [(e as Error).message, commandError].filter(Boolean).join("; ");
+      this.log.write(`stop failed: ${this.lastError}`);
+      this.state = "unhealthy"; // until the next poll looks again
+      throw new Error(this.lastError);
     } finally {
       this.busyOp = false;
     }
   }
 
   async restart(force = false) {
-    if (!force && (await this.isBusy())) throw new NeedsConfirm(`${this.def.name} is busy. Restarting it cancels the running job.`);
+    await this.confirmIfBusy("Restarting", force);
     await this.stop(true);
     await this.start();
   }

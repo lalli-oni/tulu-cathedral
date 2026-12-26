@@ -9,7 +9,8 @@ import { validate, type ServiceDef } from "../src/config.ts";
 import { Supervisor } from "../src/supervisor.ts";
 import { startApi } from "../src/api.ts";
 import { format, getPath, parseHttpString } from "../src/checks.ts";
-import { sleep } from "../src/proc.ts";
+import { killTree, sleep, spawnLong } from "../src/proc.ts";
+import { groupView } from "../src/widgets.ts";
 
 const fake = join(import.meta.dirname, "fixtures", "fake-service.mjs");
 const logDir = mkdtempSync(join(tmpdir(), "tulu-daemon-"));
@@ -91,6 +92,47 @@ test("stop asks for confirmation while busy", async () => {
   assert.equal((await service.action("cancel", true)).ok, true);
   await service.stop();
   assert.equal(service.state, "stopped");
+});
+
+test("a refused stop shows the confirm box in the widget, also while health checks answer", async () => {
+  const s = svc(47109, {
+    start: { run: `exec node ${fake} 47109 --busy` },
+    busy: { http: "http://127.0.0.1:47109/queue", path: "queue_running" },
+    actions: [{ id: "cancel", label: "Cancel", call: { http: "POST http://127.0.0.1:47109/interrupt" } }],
+  });
+  const sup = makeSup([s]);
+  sups.push(sup);
+  const service = sup.get(s.id)!;
+  await service.start();
+  const confirmShown = () => groupView(sup, "g", { confirm: `${s.id}:stop` })!.hasConfirm;
+  await assert.rejects(service.stop(), /busy/);
+  assert.equal(confirmShown(), true, "right after the press");
+  await service.poll();
+  assert.equal(service.state, "busy");
+  assert.equal(confirmShown(), true, "after a poll");
+  await service.action("cancel");
+  await service.poll();
+  assert.equal(service.state, "running");
+  assert.equal(confirmShown(), false, "the job is done");
+  await service.stop();
+});
+
+test("a stop that doesn't stop the service is an error", async () => {
+  const s = svc(47110, { stop: { exec: "echo not allowed >&2; exit 1" }, stop_timeout_s: 1 });
+  const sup = makeSup([s]);
+  const service = sup.get(s.id)!;
+  // Started outside this daemon, so only the stop command could stop it.
+  const other = spawnLong(undefined, `exec node ${fake} 47110`);
+  try {
+    for (let i = 0; i < 50 && service.state !== "running"; i++) { await service.poll(); await sleep(100); }
+    await assert.rejects(service.stop(), /not allowed/);
+    assert.equal(service.state, "unhealthy");
+    assert.match(groupView(sup, "g")!.services[0]!.detail, /not allowed/);
+    await service.poll();
+    assert.equal(service.state, "running");
+  } finally {
+    await killTree(other.pid!);
+  }
 });
 
 test("a missing working folder gives a clear error", async () => {
