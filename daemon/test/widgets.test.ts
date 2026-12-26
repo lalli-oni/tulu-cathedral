@@ -140,6 +140,25 @@ test("secrets: values never in the card data, large shows rows, medium only the 
   assert.ok(medium.secrets.hasPaste && !medium.secrets.showRows);
 });
 
+test("working looks different from ready", () => {
+  const sup = makeSup();
+  const gpu = sup.get("gpu")!;
+  gpu.def.busy = { http: "http://x", path: "queue_running" };
+  const look = () => {
+    const v = groupView(sup, "img")!;
+    const { dot, color, stateLabel, isBusy } = v.services[0]!;
+    return { dot, color, stateLabel, isBusy, headline: v.headline.color };
+  };
+  gpu.state = "running";
+  gpu.statuses = { queue: "0 running, 0 waiting" };
+  assert.deepEqual(look(), { dot: "●", color: "good", stateLabel: "Ready", isBusy: false, headline: "default" });
+  gpu.state = "busy";
+  gpu.statuses = { queue: "1 running, 0 waiting" };
+  assert.deepEqual(look(), { dot: "⏳", color: "warning", stateLabel: "Working…", isBusy: true, headline: "warning" });
+  sup.get("viewer")!.state = "running";
+  assert.equal(groupView(sup, "img")!.services[1]!.stateLabel, "Running", "no busy check, so no claim about being ready");
+});
+
 test("crash shows the error; confirm only while busy", () => {
   const sup = makeSup();
   const gpu = sup.get("gpu")!;

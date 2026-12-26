@@ -26,7 +26,7 @@ type Color = "default" | "accent" | "good" | "warning" | "attention";
 
 const STATE: Record<State, { label: string; color: Color; dot: string; headline: string }> = {
   running: { label: "Running", color: "good", dot: "●", headline: "is running" },
-  busy: { label: "Busy", color: "accent", dot: "●", headline: "is busy" },
+  busy: { label: "Working…", color: "warning", dot: "⏳", headline: "is working" },
   starting: { label: "Starting…", color: "warning", dot: "◐", headline: "is starting…" },
   stopping: { label: "Stopping…", color: "warning", dot: "◐", headline: "is stopping…" },
   unhealthy: { label: "Not responding", color: "warning", dot: "●", headline: "isn't responding" },
@@ -35,6 +35,11 @@ const STATE: Record<State, { label: string; color: Color; dot: string; headline:
   unknown: { label: "Unknown", color: "default", dot: "○", headline: "isn't reachable" },
   task: { label: "Scheduled", color: "default", dot: "◇", headline: "" },
 };
+
+/** Up with nothing to do. Only for services with a `busy` check: the others can't tell idle from working. */
+const IDLE = { ...STATE.running, label: "Ready" };
+
+const lookOf = (s: Service) => (s.state === "running" && s.def.busy ? IDLE : STATE[s.state]);
 
 const UP: State[] = ["running", "busy", "unhealthy"];
 
@@ -125,12 +130,14 @@ function headlineOf(svc: Service | undefined, key: string | undefined, empty?: s
   }
   if (value === undefined) return { label: st?.label ?? svc.def.name, text: "…", color: "default" as Color };
   if (!value.trim() && empty) return { label: "", text: empty, color: "good" as Color };
-  return { label: st?.label ?? svc.def.name, text: value, color: "accent" as Color };
+  // Stands out only while there's work, so "0 running" doesn't look like a run.
+  const color: Color = svc.state === "busy" ? "warning" : svc.def.busy ? "default" : "accent";
+  return { label: st?.label ?? svc.def.name, text: value, color };
 }
 
 /** A service row is only about the service itself (state, errors); app data goes in headline/facts. */
 function serviceRow(s: Service) {
-  const st = STATE[s.state];
+  const st = lookOf(s);
   let detail = "";
   let detailColor: Color = "default";
   if ((s.state === "crashed" || s.state === "unhealthy") && s.lastError) {
@@ -144,6 +151,7 @@ function serviceRow(s: Service) {
     id: s.def.id,
     name: s.def.name,
     stateLabel: st.label,
+    isBusy: s.state === "busy",
     color: st.color,
     dot: st.dot,
     hasDetail: Boolean(detail),
