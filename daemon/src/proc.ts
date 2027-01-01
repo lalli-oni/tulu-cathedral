@@ -1,5 +1,7 @@
-import { spawn, execFile, type ChildProcess } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
+import { Worker } from "node:worker_threads";
 import type { Runner } from "./config.ts";
+import type { LaunchReply, LaunchRequest } from "./launcher.ts";
 
 const isWin = process.platform === "win32";
 
@@ -37,30 +39,55 @@ export interface RunResult {
   timedOut: boolean;
 }
 
-/** Run a one-shot command and collect its output. */
+const SLOW_COMMAND_MS = 5000;
+let onSlow: (message: string) => void = () => {};
+/** Where to report commands that take long to launch or finish. */
+export function reportSlowCommands(fn: (message: string) => void) {
+  onSlow = fn;
+}
+
+let launcher: Worker | undefined;
+let nextId = 1;
+const pending = new Map<number, (r: LaunchReply) => void>();
+
+function getLauncher(): Worker {
+  if (launcher) return launcher;
+  const w = new Worker(new URL("./launcher.ts", import.meta.url));
+  launcher = w;
+  w.on("message", (r: LaunchReply) => pending.get(r.id)?.(r));
+  // If the thread dies, fail what it was running; the next command starts a new one.
+  const died = (why: string) => {
+    if (launcher !== w) return;
+    launcher = undefined;
+    for (const [id, done] of [...pending]) {
+      done({ id, code: null, stdout: "", stderr: `launcher thread died: ${why}`, timedOut: false, launchMs: 0 });
+    }
+  };
+  w.on("error", (e) => died((e as Error).message));
+  w.on("exit", (code) => died(`exit ${code}`));
+  return w;
+}
+
+/** Run a one-shot command and collect its output. Launched off the main thread, see launcher.ts. */
 export function runOnce(runner: Runner | undefined, command: string, opts: SpawnOpts & { timeoutMs?: number } = {}): Promise<RunResult> {
   const [file, ...args] = argv(runner, command);
   return new Promise((resolve) => {
-    execFile(
-      file,
-      args,
-      {
-        cwd: opts.cwd,
-        env: { ...process.env, ...opts.env },
-        timeout: opts.timeoutMs ?? 60_000,
-        windowsHide: true,
-        maxBuffer: 4 * 1024 * 1024,
-      },
-      (err, stdout, stderr) => {
-        const e = err as (NodeJS.ErrnoException & { killed?: boolean; code?: number | string }) | null;
-        resolve({
-          code: e ? (typeof e.code === "number" ? e.code : null) : 0,
-          stdout: String(stdout),
-          stderr: String(stderr),
-          timedOut: Boolean(e?.killed),
-        });
-      },
-    );
+    const id = nextId++;
+    const started = performance.now();
+    const w = getLauncher();
+    pending.set(id, (r) => {
+      pending.delete(id);
+      if (pending.size === 0) w.unref(); // an idle launcher must not keep the process alive
+      const ms = performance.now() - started;
+      if (ms > SLOW_COMMAND_MS) {
+        onSlow(`slow command: ${(ms / 1000).toFixed(1)} s, of which launching ${(r.launchMs / 1000).toFixed(1)} s: ${file} ... ${command.slice(0, 80)}`);
+      }
+      resolve({ code: r.code, stdout: r.stdout, stderr: r.stderr, timedOut: r.timedOut });
+    });
+    w.ref();
+    w.postMessage({
+      id, file, args, cwd: opts.cwd, env: { ...process.env, ...opts.env }, timeoutMs: opts.timeoutMs ?? 60_000,
+    } satisfies LaunchRequest);
   });
 }
 
@@ -76,7 +103,7 @@ export function alive(pid: number): boolean {
 /** Kill a process and all its children. */
 export async function killTree(pid: number): Promise<void> {
   if (isWin) {
-    await new Promise<void>((r) => execFile("taskkill.exe", ["/PID", String(pid), "/T", "/F"], { windowsHide: true }, () => r()));
+    await runOnce({ exec: ["taskkill.exe", "/T", "/F", "/PID"] }, String(pid));
     return;
   }
   for (const sig of ["SIGTERM", "SIGKILL"] as const) {

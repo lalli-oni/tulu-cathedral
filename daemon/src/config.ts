@@ -71,6 +71,8 @@ export interface ServiceDef {
   autostart?: boolean;
   restart_on_crash?: boolean;
   depends_on?: string[];
+  /** Poll this service less often than daemon.poll_seconds, for checks that are costly and rarely change. */
+  poll_seconds?: number;
   ports?: number[];
   open_url?: string;
   start_timeout_s?: number;
