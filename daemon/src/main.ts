@@ -1,7 +1,9 @@
+import { cpus, freemem, totalmem } from "node:os";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { startApi } from "./api.ts";
 import { loadConfig } from "./config.ts";
+import { reportSlowCommands } from "./proc.ts";
 import { Supervisor } from "./supervisor.ts";
 
 const { values } = parseArgs({
@@ -27,11 +29,30 @@ console.log(`tulu daemon listening on http://127.0.0.1:${cfg.daemon.port}`);
 
 // A blocked event loop makes the API (and so the widgets) look dead while the process lives on.
 // Log any stall so it shows in daemon.log next to whatever the daemon was doing.
+// Free memory and CPU use tell a starved PC apart from the daemon being stuck on its own.
+reportSlowCommands((m) => sup.log.write(m));
+const gib = (n: number) => (n / 1024 ** 3).toFixed(1);
+const cpuTimes = () => {
+  const t = cpus().map((c) => c.times);
+  return { idle: t.reduce((a, x) => a + x.idle, 0), total: t.reduce((a, x) => a + x.user + x.nice + x.sys + x.idle + x.irq, 0) };
+};
 let lastTick = Date.now();
+let lastCpu = cpuTimes();
+let lastOwn = process.cpuUsage();
 setInterval(() => {
   const late = Date.now() - lastTick - 1000;
-  if (late > 2000) sup.log.write(`event loop stalled for ${(late / 1000).toFixed(1)} s`);
+  const cpu = cpuTimes();
+  const own = process.cpuUsage(lastOwn);
+  if (late > 2000) {
+    const busy = Math.round(100 * (1 - (cpu.idle - lastCpu.idle) / Math.max(1, cpu.total - lastCpu.total)));
+    sup.log.write(
+      `event loop stalled for ${(late / 1000).toFixed(1)} s (PC: CPU ${busy}% busy, ${gib(freemem())} of ${gib(totalmem())} GiB memory free; ` +
+      `daemon used ${((own.user + own.system) / 1e6).toFixed(1)} s CPU)`,
+    );
+  }
   lastTick = Date.now();
+  lastCpu = cpu;
+  lastOwn = process.cpuUsage();
 }, 1000).unref();
 
 // Without these a crash's reason only reaches daemon-console.log.

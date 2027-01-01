@@ -118,6 +118,7 @@ services:
     description: Makes a new wallpaper every morning and sets it as the desktop background.
     kind: task
     runner: wsl
+    poll_seconds: 300             # its status check launches a process each time and rarely changes
     statuses:
       - key: schedule
         label: Schedule
