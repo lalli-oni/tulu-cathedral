@@ -85,6 +85,7 @@ services:
     restart_on_crash: true           # default: same as autostart
     depends_on: [other-id]
     start_timeout_s: 30
+    stop_timeout_s: 20               # still up after this = the stop failed
     poll_seconds: 300                # check less often than the daemon's poll_seconds
     health: { http: "http://127.0.0.1:3000/health", expect_json: { ok: true } }  # or { tcp: 3000 } or { exec: "..." }
     busy_on_timeout: true            # a timed-out health check means busy

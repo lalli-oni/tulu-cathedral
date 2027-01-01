@@ -219,7 +219,8 @@ public sealed class WidgetProvider : IWidgetProvider, IWidgetProviderErrors
             var size = s.Size switch { WidgetSize.Small => "small", WidgetSize.Large => "large", _ => "medium" };
 
             var t = await daemon.GetTemplate();
-            var v = t.Body == null ? t : await daemon.GetView(s.Group, size, s.Confirm, s.Note, s.NoteColor);
+            var asked = s.Confirm;
+            var v = t.Body == null ? t : await daemon.GetView(s.Group, size, asked, s.Note, s.NoteColor);
             var template = t.Body;
             var data = v.Body;
             var now = DateTime.UtcNow;
@@ -238,12 +239,14 @@ public sealed class WidgetProvider : IWidgetProvider, IWidgetProviderErrors
             {
                 if (s.FailingSince != null) Log.Write($"refresh {s.Group}: daemon answering again after {(now - s.FailingSince.Value).TotalSeconds:0} s");
                 s.FailingSince = null;
+                // The job ended, so the question is moot. Forget it, or it comes back with the next job.
+                if (asked != null && s.Confirm == asked && !Flag(data, "hasConfirm")) s.Confirm = null;
                 s.LastData = data;
                 s.LastDataAt = now;
             }
             // A daemon that's been gone a while goes back to the normal pace.
             var failingFresh = s.FailingSince != null && now - s.FailingSince < StaleFor;
-            s.NextDue = now + (failingFresh || now < s.FastUntil || Settling(data) ? FastPollEvery : PollEvery);
+            s.NextDue = now + (failingFresh || now < s.FastUntil || Flag(data, "settling") ? FastPollEvery : PollEvery);
 
             var update = new WidgetUpdateRequestOptions(s.Id) { Data = data, CustomState = s.Group };
             // Resending an unchanged template makes the card flicker.
@@ -270,10 +273,13 @@ public sealed class WidgetProvider : IWidgetProvider, IWidgetProviderErrors
         return data.ToJsonString();
     }
 
-    /// <summary>True while a service in the card is starting or stopping, so the change shows quickly.</summary>
-    private static bool Settling(string data)
+    /// <summary>
+    /// A true/false field of the card data: "settling" while a service is starting or stopping (so the
+    /// change shows quickly), "hasConfirm" while the card asks "stop anyway?".
+    /// </summary>
+    private static bool Flag(string data, string name)
     {
-        try { return JsonNode.Parse(data)?["settling"]?.GetValue<bool>() ?? false; }
+        try { return JsonNode.Parse(data)?[name]?.GetValue<bool>() ?? false; }
         catch { return false; }
     }
 

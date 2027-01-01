@@ -91,7 +91,8 @@
                   "verticalContentAlignment": "Center",
                   "items": [
                     { "type": "TextBlock", "text": "${name}", "weight": "Bolder", "size": "Small" },
-                    { "type": "TextBlock", "text": "${stateLabel}", "isSubtle": true, "size": "Small", "spacing": "None", "$when": "${!hasDetail}" },
+                    { "type": "TextBlock", "text": "${stateLabel}", "isSubtle": true, "size": "Small", "spacing": "None", "$when": "${!hasDetail && !isBusy}" },
+                    { "type": "TextBlock", "text": "${stateLabel}", "color": "${color}", "weight": "Bolder", "size": "Small", "spacing": "None", "$when": "${!hasDetail && isBusy}" },
                     { "type": "TextBlock", "text": "${stateLabel}", "color": "${detailColor}", "size": "Small", "spacing": "None", "$when": "${hasDetail}" },
                     { "type": "TextBlock", "text": "${detail}", "color": "${detailColor}", "size": "Small", "spacing": "None", "wrap": true, "$when": "${hasDetail}" }
                   ]

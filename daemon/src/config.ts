@@ -76,6 +76,8 @@ export interface ServiceDef {
   ports?: number[];
   open_url?: string;
   start_timeout_s?: number;
+  /** How long to wait for it to be down after stopping it. Default 20. */
+  stop_timeout_s?: number;
   health?: Health;
   /** A slow or timed-out health check counts as busy, not down. */
   busy_on_timeout?: boolean;
