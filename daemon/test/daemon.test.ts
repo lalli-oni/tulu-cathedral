@@ -1,3 +1,5 @@
+import childProcess from "node:child_process";
+import { syncBuiltinESMExports } from "node:module";
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, existsSync } from "node:fs";
@@ -9,7 +11,7 @@ import { validate, type ServiceDef } from "../src/config.ts";
 import { Supervisor } from "../src/supervisor.ts";
 import { startApi } from "../src/api.ts";
 import { format, getPath, parseHttpString } from "../src/checks.ts";
-import { killTree, sleep, spawnLong } from "../src/proc.ts";
+import { killTree, runOnce, sleep, spawnLong } from "../src/proc.ts";
 import { groupView } from "../src/widgets.ts";
 
 const fake = join(import.meta.dirname, "fixtures", "fake-service.mjs");
@@ -216,4 +218,49 @@ test("API guards and routes", async () => {
   } finally {
     real.close();
   }
+});
+
+test("one-shot commands report output, exit codes, timeouts and launch errors", async () => {
+  const ok = await runOnce(undefined, "echo out; echo err >&2; exit 3");
+  assert.deepEqual(ok, { code: 3, stdout: "out\n", stderr: "err\n", timedOut: false });
+  assert.equal((await runOnce(undefined, "exec sleep 5", { timeoutMs: 100 })).timedOut, true);
+  assert.equal((await runOnce({ exec: ["/no/such/program"] }, "x")).code, null);
+  assert.equal((await runOnce(undefined, 'printf %s "$TULU_X"', { env: { TULU_X: "hi" } })).stdout, "hi");
+});
+
+test("one-shot commands are never launched on the main thread", async () => {
+  // A launch blocks its thread, and on the main thread that freezes the API.
+  const { execFile, spawn } = childProcess;
+  const fail = () => { throw new Error("launched on the main thread"); };
+  Object.assign(childProcess, { execFile: fail, spawn: fail });
+  syncBuiltinESMExports();
+  try {
+    assert.equal((await runOnce(undefined, "echo hi")).stdout, "hi\n");
+  } finally {
+    Object.assign(childProcess, { execFile, spawn });
+    syncBuiltinESMExports();
+  }
+});
+
+test("polls don't pile up behind a slow service, and poll_seconds spaces them out", async () => {
+  const sup = makeSup([svc(47120), svc(47121), svc(47122, { poll_seconds: 60 })]);
+  const counts: Record<string, number> = {};
+  let release = () => {};
+  for (const s of sup.services.values()) {
+    s.poll = async () => {
+      counts[s.def.id] = (counts[s.def.id] ?? 0) + 1;
+      if (s.def.id === "fake-47120") await new Promise<void>((r) => { release = r; });
+    };
+  }
+  const first = sup.pollAll();
+  await sleep(10);
+  await sup.pollAll();
+  assert.deepEqual(counts, { "fake-47120": 1, "fake-47121": 2, "fake-47122": 1 });
+  release();
+  await first;
+  const again = sup.pollAll();
+  await sleep(10);
+  assert.equal(counts["fake-47120"], 2, "polled again once the slow poll finished");
+  release();
+  await again;
 });

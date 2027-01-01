@@ -321,6 +321,8 @@ export class Supervisor {
   readonly services = new Map<string, Service>();
   readonly log: LogFile;
   private timer?: NodeJS.Timeout;
+  private polling = new Set<Service>();
+  private nextPoll = new Map<Service, number>();
   readonly cfg: Config;
 
   constructor(cfg: Config) {
@@ -333,8 +335,23 @@ export class Supervisor {
     return this.services.get(id);
   }
 
+  /**
+   * Polls every service that's due. A service whose last poll is still running is skipped:
+   * on a slow PC, overlapping polls pile up processes and make it slower still.
+   */
   async pollAll() {
-    await Promise.all([...this.services.values()].map((s) => s.poll().catch((e) => this.log.write(`${s.def.id} poll: ${e.message}`))));
+    await Promise.all([...this.services.values()].map(async (s) => {
+      if (this.polling.has(s) || Date.now() < (this.nextPoll.get(s) ?? 0)) return;
+      this.polling.add(s);
+      try {
+        await s.poll();
+      } catch (e) {
+        this.log.write(`${s.def.id} poll: ${(e as Error).message}`);
+      } finally {
+        this.polling.delete(s);
+        if (s.def.poll_seconds) this.nextPoll.set(s, Date.now() + s.def.poll_seconds * 1000);
+      }
+    }));
   }
 
   async boot() {

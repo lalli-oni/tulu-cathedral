@@ -36,9 +36,10 @@ Logs are in `%LOCALAPPDATA%\tulu-daemon\logs`, one file per service, rotated at 
 
 - **Autostart:** services with `autostart: true` start when the daemon starts (after their `depends_on`). Today: the imagegen viewer, Tulu's Theater and The Household Familiar.
 - **Crash restarts:** a process the daemon started that exits on its own is restarted with backoff (2 s, 4 s, 8 s...). After 5 crashes in 10 minutes it gives up and shows `crashed`.
-- **Health:** every 10 s, through each service's `health` check. Services started some other way (by hand, or before a daemon restart) show up as running too.
+- **Health:** every 10 s (or the service's own `poll_seconds`), through each service's `health` check. A service whose last check is still running is skipped. Services started some other way (by hand, or before a daemon restart) show up as running too.
 - **Busy guard:** stopping or restarting ComfyUI while a job runs returns "needs confirm" until it's repeated with force.
 - **Secrets:** the tunnel's URL and token are read from its output and kept in memory only while it runs. Its output is never written to disk, and they're only served from `/secrets`.
+- **Slow PC:** one-shot commands are launched from a worker thread, so the API keeps answering while Windows is slow to launch them. `daemon.log` records commands that take over 5 s, and freezes with the PC's CPU and memory at that moment.
 - Stopping the daemon leaves services running. The next daemon picks them up.
 
 ## API
@@ -85,6 +86,7 @@ services:
     depends_on: [other-id]
     start_timeout_s: 30
     stop_timeout_s: 20               # still up after this = the stop failed
+    poll_seconds: 300                # check less often than the daemon's poll_seconds
     health: { http: "http://127.0.0.1:3000/health", expect_json: { ok: true } }  # or { tcp: 3000 } or { exec: "..." }
     busy_on_timeout: true            # a timed-out health check means busy
     busy: { http: "http://...", path: queue_running }   # stop/restart need force while non-empty
